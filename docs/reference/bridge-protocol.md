@@ -9,8 +9,8 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 - The plugin starts `landline-mcp` with no flags, and with `LANDLINE_AS`, `LANDLINE_PROJECT`, `LANDLINE_MODEL`,
   `LANDLINE_FOLDER`, `LANDLINE_EFFORT`, `CLAUDE_EFFORT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and
-  `LANDLINE_BRIDGE_DELIVERY_LIMIT` removed from its environment. `LANDLINE_URL`, `LANDLINE_SECRET`, and the config file
-  stay.
+  `LANDLINE_BRIDGE_DELIVERY_LIMIT` removed from its environment. `LANDLINE_URL`, `LANDLINE_PORT`, `LANDLINE_SECRET`, and
+  the config file stay.
 - The process exits with status 0 when standard input closes.
 - Standard error carries notices for a person. The plugin writes them to the harness's own log, never to the terminal,
   and never parses them.
@@ -30,14 +30,15 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 - The first request whose method is not `ping` picks the protocol. A method that starts with `landline/` picks the
   bridge. Any other method picks MCP, and that request is handled as today.
-- `ping` is answered with `{}` at any time. Notifications and empty lines are ignored before the choice. A request that
-  today gets `-32600` for a bad `id` or a missing `method` gets the same answer. A line that is not JSON gets `-32700`,
-  and a batch gets `-32600` with `batch requests are not supported`, as today. None of them picks the protocol.
+- `ping` is answered with `{}` at any time. Notifications and empty lines are handled as today before the choice, and
+  pick nothing. A request that today gets `-32600` for a bad `id` or a missing `method` gets the same answer. A line
+  that is not JSON gets `-32700`, and a batch gets `-32600` with `batch requests are not supported`, as today. None of
+  them picks the protocol.
 - After the bridge is chosen, a method that does not start with `landline/`, other than `ping`, gets `-32601`.
 - A bridge request in a process started with `--as` or `LANDLINE_AS` gets `-32600` with
   `--as and LANDLINE_AS do not apply to the bridge`.
 - In the bridge, the process ignores `--channel`, its identity flags, and the variables the plugin removes other than
-  `LANDLINE_AS`, and writes one notice that names each one it ignored.
+  `LANDLINE_AS` and `LANDLINE_BRIDGE_DELIVERY_LIMIT`, and writes one notice that names each one it ignored.
 
 ## Errors
 
@@ -57,14 +58,14 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 No params, and no network. It may come before `hello`, so the plugin can give the harness its tools when it loads.
 
-| Result         | Holds                                                                                                          |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `instructions` | The text the plugin gives the model about Landline and the trust rule. It names the tools                      |
-| `tools`        | `landline_send`, `landline_agents`, and `landline_status`, each with `name`, `description`, and `input_schema` |
+| Result         | Holds                                                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instructions` | The text the plugin gives the model about Landline and the trust rule. It names the tools                                                                                         |
+| `tools`        | `landline_send`, `landline_agents`, and `landline_status`, each with `name`, `description`, and `inputSchema`, the field names MCP uses, so a plugin can pass a tool on unchanged |
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"landline/describe"}
-{"jsonrpc":"2.0","id":1,"result":{"instructions":"...","tools":[{"name":"landline_send","description":"...","input_schema":{}}]}}
+{"jsonrpc":"2.0","id":1,"result":{"instructions":"...","tools":[{"name":"landline_send","description":"...","inputSchema":{}}]}}
 ```
 
 ## `landline/hello`
@@ -134,9 +135,10 @@ Each delivery has 15 seconds from the moment the process reads it from the strea
   `the plugin has not reported a delivery for 30 seconds` and goes on.
 - When the switchboard's wait is shorter than these limits, it refuses a late report with `404`. The process writes a
   notice, and the sender sees `no delivery report`.
-- When the stream ends, the process drops every delivery it still holds from that stream, sends none of them, and
-  reports none of them. The switchboard has already answered their senders `not connected`. A delivery already with the
-  plugin may still arrive. Its report gets `404` from the switchboard, and the process writes a notice.
+- When the stream ends, the process sends none of the deliveries it still holds from that stream, and reports each one
+  as failed with `the stream ended before delivery`. A `404` for such a report means its sender already had
+  `not connected`, and the process takes it silently. A delivery already with the plugin is reported as the plugin
+  reports it, and a `404` for it gets a notice.
 - A late report gets `-32006`, the same answer as for an unknown id.
 - A Codex proof challenge never reaches a bridge session. If one arrives, the process reports
   `this session cannot run a Codex wake`, because the bridge front end has no Codex waker.
@@ -149,8 +151,9 @@ Each delivery has 15 seconds from the moment the process reads it from the strea
 | `ok`    | Yes         | `true` when the harness took the text |
 | `error` | When not ok | Why the harness did not take it       |
 
-The result is `{}`. A report for a delivery that is unknown, already reported, given up on, or dropped gets `-32006`. A
-late report for a delivery the process gave up on also frees the process to send the next delivery.
+The result is `{}`. A report with `ok` true and an `error`, or with `ok` false and no `error`, gets `-32602`. A report
+for a delivery that is unknown, already reported, given up on, or dropped gets `-32006`. A late report for a delivery
+the process gave up on also frees the process to send the next delivery.
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"landline/report","params":{"id":"d-41","ok":true}}
@@ -162,7 +165,7 @@ late report for a delivery the process gave up on also frees the process to send
 A notification from the process when the agent id changes, which happens when the switchboard has forgotten the agent
 and the process registers again with the claims and `session` of the last successful `hello`. The params are `id`, the
 new agent id. The switchboard forgets an agent only after its stream has ended, so every delivery of the old id was
-already dropped, and its sender had `not connected`.
+already handled by the rule for a stream that ends.
 
 ```json
 {"jsonrpc":"2.0","method":"landline/registered","params":{"id":"c04e"}}

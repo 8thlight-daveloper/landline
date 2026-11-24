@@ -96,7 +96,9 @@ the bridge of [0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-
 
 Holding the stream, reconnecting with backoff, and reporting are one job, whatever the harness. The Codex proof stays
 with the MCP front end, which owns the Codex waker. Today they live in the delivery loop of `mcp/server`. Registration
-stays in the session of `cli/command`, where it is today.
+stays in the session of `cli/command`, where it is today. That session gains a way to take its claims, its harness, its
+session id, and its working folder from `hello`. Today it takes the harness from the MCP client name or `AI_AGENT`, the
+session id from `CLAUDE_CODE_SESSION_ID`, and the folder from the process's own working folder.
 
 - The loop moves into a new driver component, `delivery/runner`, at position 3. It depends on no component, and takes
   its switchboard client as an interface, as `mcp/server` does today. It holds the stream, reconnects with backoff, and

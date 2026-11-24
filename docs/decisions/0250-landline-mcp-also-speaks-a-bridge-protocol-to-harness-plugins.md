@@ -41,8 +41,8 @@ they would break a full-screen harness.
 The plugin starts the process with no flags, and with these variables removed from its environment: `LANDLINE_AS`,
 `LANDLINE_PROJECT`, `LANDLINE_MODEL`, `LANDLINE_FOLDER`, `LANDLINE_EFFORT`, `CLAUDE_EFFORT`, `CLAUDE_CODE_SESSION_ID`,
 `AI_AGENT`, and `LANDLINE_BRIDGE_DELIVERY_LIMIT`. A plugin's environment is inherited from the shell that started the
-harness, so these can hold values meant for another session. `LANDLINE_URL`, `LANDLINE_SECRET`, and the config file
-stay, and apply as they do under MCP.
+harness, so these can hold values meant for another session. `LANDLINE_URL`, `LANDLINE_PORT`, `LANDLINE_SECRET`, and the
+config file stay, and apply as they do under MCP.
 
 ### The first request picks the protocol
 
@@ -55,7 +55,8 @@ first request whose method is not `ping`.
 - `ping` is answered with `{}` at any time, as today, and picks nothing.
 - A request that today gets `-32600` for a bad `id` or a missing `method` gets the same answer and picks nothing.
 - A notification, an empty line, a line that is not JSON (`-32700`), and a batch (`-32600`,
-  `batch requests are not supported`) are handled as today and pick nothing.
+  `batch requests are not supported`) are handled as today and pick nothing. A notification that the MCP front end reads
+  today, such as one it marks as seen, is still read.
 
 After the bridge is chosen, a method that does not start with `landline/`, other than `ping`, gets `-32601`.
 
@@ -66,8 +67,8 @@ harness starts it from the plugin, which may have no MCP config, as pi has none.
 not change. They name an MCP identity, so a bridge request in a process started with either gets `-32600` and the text
 `--as and LANDLINE_AS do not apply to the bridge`. A plugin that follows the start rule above never meets this. In the
 bridge, `hello` is the only source of the session's claims, and the process ignores `--channel`, its identity flags, and
-the variables listed above other than `LANDLINE_AS`, which is refused as above, and writes one notice that names each
-one it ignored.
+the variables listed above other than `LANDLINE_AS`, which is refused as above, and `LANDLINE_BRIDGE_DELIVERY_LIMIT`,
+which sets the bridge's limit below, and writes one notice that names each one it ignored.
 
 ### What the bridge carries
 
@@ -118,13 +119,17 @@ instructions, and do not ask the model to register.
 - **Registering again keeps the claims.** When the switchboard has forgotten the agent and answers `401`, the process
   registers again with the claims and the `session` from the last successful `hello`, and the agent gets a new id. The
   process writes and removes the session file as the MCP session does, and sends `landline/registered` with the new id.
-  The switchboard forgets an agent only after its stream has ended, so the rule below has already dropped every delivery
-  of the old id, and their senders have had `not connected`.
+  The switchboard forgets an agent only after its stream has ended, so the rule below has already handled every delivery
+  of the old id.
 - **Reconnects are the process's job.** A lost stream is reopened with the backoff `landline-mcp` uses today.
-- **A delivery is never sent after its stream ends.** When the stream ends, the switchboard answers the sender of every
-  open delivery `not connected` and holds nothing, as 0070 says. So the process drops each delivery it still holds from
-  that stream, sends none of them to the plugin, and reports none of them. A delivery already with the plugin may still
-  arrive. Its report gets `404` from the switchboard, and the process writes a notice.
+- **A delivery is never sent after its stream ends.** When the process's stream ends, it cannot tell which of two things
+  happened at the switchboard. When the switchboard closed the stream, it answered the sender of every open delivery
+  `not connected` and holds nothing, as 0070 says. When the process reconnects first, the switchboard keeps the old
+  stream's open deliveries waiting and takes their reports over the new stream. So the process sends none of the
+  deliveries it still holds from that stream to the plugin, and reports each one as failed with
+  `the stream ended before delivery`. The sender of a delivery still waiting gets that answer at once. A report the
+  switchboard refuses with `404` is one whose sender already had `not connected`, and the process takes it silently. A
+  delivery already with the plugin is reported as the plugin reports it, and a `404` for it gets a notice.
 
 ### Deliveries
 
