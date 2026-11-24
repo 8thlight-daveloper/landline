@@ -7,6 +7,7 @@ author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b53
 affects: [mcp/server, wake/codex, cli/command]
 builds-on: ['0020', '0070', '0110', '0210']
 partly-supersedes: ['0030', '0070']
+partly-superseded-by: ['0270']
 note: Drafted on 2026-11-24, and the person approved its TypeScript plugins tested with the Node test runner, the plugin that setup installs, and the queue bar on 2026-11-24.
 ---
 

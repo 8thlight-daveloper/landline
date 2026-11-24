@@ -7,6 +7,7 @@ author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b53
 affects: [mcp/server, cli/command]
 builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0240']
 partly-supersedes: ['0110']
+partly-superseded-by: ['0270']
 note: Drafted on 2026-11-24, with the exact messages in docs/reference/bridge-protocol.md.
 ---
 
