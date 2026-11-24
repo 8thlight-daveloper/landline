@@ -1,6 +1,9 @@
 ---
 category: architecture
-status: proposed
+status: accepted
+approval: agent
+approver: {kind: agent, harness: claude-code, session: affec525d27d0f8d6}
+author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
 affects: [mcp/server, wake/codex, cli/command]
 builds-on: ['0020', '0070', '0110', '0210']
 partly-supersedes: ['0030', '0070']
@@ -98,7 +101,8 @@ Holding the stream, reconnecting with backoff, and reporting are one job, whatev
 with the MCP front end, which owns the Codex waker. Today they live in the delivery loop of `mcp/server`. Registration
 stays in the session of `cli/command`, where it is today. That session gains a way to take its claims, its harness, its
 session id, and its working folder from `hello`. Today it takes the harness from the MCP client name or `AI_AGENT`, the
-session id from `CLAUDE_CODE_SESSION_ID`, and the folder from the process's own working folder.
+session id from `CLAUDE_CODE_SESSION_ID`, and the folder from `--folder`, `LANDLINE_FOLDER`, or the process's own
+working folder.
 
 - The loop moves into a new driver component, `delivery/runner`, at position 3. It depends on no component, and takes
   its switchboard client as an interface, as `mcp/server` does today. It holds the stream, reconnects with backoff, and

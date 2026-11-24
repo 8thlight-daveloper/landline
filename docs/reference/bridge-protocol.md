@@ -11,7 +11,8 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
   `LANDLINE_FOLDER`, `LANDLINE_EFFORT`, `CLAUDE_EFFORT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and
   `LANDLINE_BRIDGE_DELIVERY_LIMIT` removed from its environment. `LANDLINE_URL`, `LANDLINE_PORT`, `LANDLINE_SECRET`, and
   the config file stay.
-- The process exits with status 0 when standard input closes.
+- The process exits with status 0 when standard input closes. Before it exits, it reports each delivery it holds or the
+  plugin has as failed with `the session ended`.
 - Standard error carries notices for a person. The plugin writes them to the harness's own log, never to the terminal,
   and never parses them.
 - `LANDLINE_BRIDGE_DELIVERY_LIMIT`, a Go duration such as `2s`, replaces the 15 second delivery limit below, for tests
@@ -42,17 +43,18 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 ## Errors
 
-| Code     | When                                                                                                    |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| `-32700` | A line that is not JSON                                                                                 |
-| `-32600` | A batch, a `landline/hello` after one that succeeded, or a bridge request under `--as` or `LANDLINE_AS` |
-| `-32601` | An unknown method                                                                                       |
-| `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not         |
-| `-32002` | A request other than `landline/describe`, `landline/hello`, or `ping` before a `hello` succeeded        |
-| `-32003` | The switchboard refused the call. `message` holds the switchboard's error text                          |
-| `-32004` | The switchboard could not be reached. `message` says why                                                |
-| `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix       |
-| `-32006` | A report for a delivery that is not waiting for one: unknown, already reported, given up on, or dropped |
+| Code     | When                                                                                                                                                                                |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-32700` | A line that is not JSON                                                                                                                                                             |
+| `-32600` | A batch, a `landline/hello` after one that succeeded, or a bridge request under `--as` or `LANDLINE_AS`                                                                             |
+| `-32601` | An unknown method                                                                                                                                                                   |
+| `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not                                                                                     |
+| `-32002` | A request other than `landline/describe`, `landline/hello`, or `ping` before a `hello` succeeded. The message is `this session has not reached the Landline switchboard yet`        |
+| `-32003` | The switchboard refused the call. `message` holds the switchboard's error text                                                                                                      |
+| `-32004` | The switchboard could not be reached. `message` says why                                                                                                                            |
+| `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix                                                                                   |
+| `-32006` | A report for a delivery that is not waiting for one: unknown, already reported, given up on, or dropped                                                                             |
+| `-32007` | Registering failed on this machine before any call to the switchboard, such as a config file that cannot be read or a missing machine key. `message` holds the problem. Not retried |
 
 ## `landline/describe`
 
@@ -84,13 +86,14 @@ stream. The result comes before any `landline/delivery` or `landline/registered`
 | `effort`          | No       | The effort level                                             |
 | `project`         | No       | The project. When absent, the process derives it             |
 
-- The process checks `bridge` before any other param, so a newer plugin gets `-32005` and not `-32602`.
+- The process checks `bridge` before any other param, so a newer plugin gets `-32005` and not `-32602`. A missing
+  `bridge`, or one that is not an integer, gets `-32602`.
 - `folder` must be an absolute path to a folder that exists, or `hello` gets `-32602`.
 - The process runs git in `folder`, or in its own working folder when `folder` is absent, for the branch, the worktree,
   and the project. It sends the switchboard only base names: the folder's, as `folder` and as the registration seed, and
   the worktree's, as `worktree`. A `project` in `hello` wins over the derived one.
 - When `hello` fails with `-32004`, the plugin sends it again after 1 second, then after twice the last wait, up to 30
-  seconds, until it succeeds or the session ends. Any other failure is shown and not retried.
+  seconds, until it succeeds or the session ends. Any other failure, including `-32007`, is shown and not retried.
 - When the registration succeeded and a later step failed, the process keeps the id, and a retry does not register
   again. A retry may change `model`, `effort`, and `project`, which the process sends with `POST /v1/attach`. An empty
   value leaves the old one. A retry that changes another param gets `-32602` with
@@ -163,9 +166,10 @@ the process gave up on also frees the process to send the next delivery.
 ## `landline/registered`
 
 A notification from the process when the agent id changes, which happens when the switchboard has forgotten the agent
-and the process registers again with the claims and `session` of the last successful `hello`. The params are `id`, the
-new agent id. The switchboard forgets an agent only after its stream has ended, so every delivery of the old id was
-already handled by the rule for a stream that ends.
+and the process registers again with the claims and `session` of the last successful `hello`. A `401` during a retried
+`hello`, before any `hello` succeeded, uses that `hello`'s claims, and the new id goes in its result instead. The params
+are `id`, the new agent id. The switchboard forgets an agent only after its stream has ended, so every delivery of the
+old id was already handled by the rule for a stream that ends.
 
 ```json
 {"jsonrpc":"2.0","method":"landline/registered","params":{"id":"c04e"}}

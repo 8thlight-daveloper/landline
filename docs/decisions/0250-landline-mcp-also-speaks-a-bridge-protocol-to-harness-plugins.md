@@ -1,6 +1,9 @@
 ---
 category: architecture
-status: proposed
+status: accepted
+approval: agent
+approver: {kind: agent, harness: claude-code, session: affec525d27d0f8d6}
+author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
 affects: [mcp/server, cli/command]
 builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0240']
 partly-supersedes: ['0110']
@@ -34,9 +37,10 @@ plugin would put a second copy of the authentication and the machine signature o
 ### The plugin starts `landline-mcp` and talks to it over stdio
 
 A plugin starts one `landline-mcp` process for its session and keeps it while the session runs. The process exits when
-its standard input closes. It writes nothing but protocol lines on standard output, and its notices go to standard
-error, as they do under MCP. The plugin writes those notices to the harness's own log and never to the terminal, where
-they would break a full-screen harness.
+its standard input closes. Before it exits, it reports each delivery it holds or the plugin has as failed with
+`the session ended`, so no sender waits for the switchboard's timeout. It writes nothing but protocol lines on standard
+output, and its notices go to standard error, as they do under MCP. The plugin writes those notices to the harness's own
+log and never to the terminal, where they would break a full-screen harness.
 
 The plugin starts the process with no flags, and with these variables removed from its environment: `LANDLINE_AS`,
 `LANDLINE_PROJECT`, `LANDLINE_MODEL`, `LANDLINE_FOLDER`, `LANDLINE_EFFORT`, `CLAUDE_EFFORT`, `CLAUDE_CODE_SESSION_ID`,
@@ -106,6 +110,9 @@ instructions, and do not ask the model to register.
   any `landline/delivery` or `landline/registered`.
 - **`hello` succeeds once.** Before a `hello` succeeds, a request other than `landline/describe`, `landline/hello`, and
   `ping` gets `-32002`. A `hello` after one that succeeded gets `-32600`.
+- **A problem on this machine is not retried.** When registering fails before any call to the switchboard, such as on a
+  config file that cannot be read or a missing machine key, `hello` gets `-32007` with the problem's text, as the MCP
+  session reports it today. The plugin shows it and does not retry, because waiting does not fix it.
 - **The plugin retries `hello` while the switchboard is out of reach.** A session can start before the switchboard does,
   and the MCP session joins later today because it registers when first used. So when `hello` fails with `-32004`, the
   switchboard cannot be reached, the plugin sends it again after 1 second, then after twice the last wait, up to 30
@@ -119,13 +126,14 @@ instructions, and do not ask the model to register.
 - **Registering again keeps the claims.** When the switchboard has forgotten the agent and answers `401`, the process
   registers again with the claims and the `session` from the last successful `hello`, and the agent gets a new id. The
   process writes and removes the session file as the MCP session does, and sends `landline/registered` with the new id.
-  The switchboard forgets an agent only after its stream has ended, so the rule below has already handled every delivery
-  of the old id.
+  A `401` during a retried `hello`, before any `hello` succeeded, registers again with the claims of that `hello`, and
+  the new id goes in its result and not in `landline/registered`. The switchboard forgets an agent only after its stream
+  has ended, so the rule below has already handled every delivery of the old id.
 - **Reconnects are the process's job.** A lost stream is reopened with the backoff `landline-mcp` uses today.
 - **A delivery is never sent after its stream ends.** When the process's stream ends, it cannot tell which of two things
   happened at the switchboard. When the switchboard closed the stream, it answered the sender of every open delivery
   `not connected` and holds nothing, as 0070 says. When the process reconnects first, the switchboard keeps the old
-  stream's open deliveries waiting and takes their reports over the new stream. So the process sends none of the
+  stream's open deliveries waiting and takes their reports from the same agent. So the process sends none of the
   deliveries it still holds from that stream to the plugin, and reports each one as failed with
   `the stream ended before delivery`. The sender of a delivery still waiting gets that answer at once. A report the
   switchboard refuses with `404` is one whose sender already had `not connected`, and the process takes it silently. A
@@ -167,9 +175,10 @@ instructions, and do not ask the model to register.
 ### The protocol has a version
 
 `hello` carries `bridge`, the protocol version the plugin was written for. This record defines version 1. The process
-checks `bridge` before any other param, so a newer plugin with fields this process does not know gets `-32005`, which
-names the versions the process speaks and says to run `landline setup <harness>` again. Under 0240 the plugin file stays
-in the harness's folder across an upgrade, so this is how a stale plugin is found.
+checks `bridge` before any other param, and a missing `bridge`, or one that is not an integer, gets `-32602`. Because it
+checks `bridge` first, a newer plugin with fields this process does not know gets `-32005`, which names the versions the
+process speaks and says to run `landline setup <harness>` again. Under 0240 the plugin file stays in the harness's
+folder across an upgrade, so this is how a stale plugin is found.
 
 ### What a plugin may claim
 
