@@ -2,7 +2,9 @@
 
 A direction and not a decision. Nothing here is built, and no record depends on it. A part becomes an ADR when someone
 takes it on. Landline serves Claude Code and Codex today, and this note says what a third harness would need and what a
-managed session could add for all of them.
+managed session could add for all of them. A harness with a plugin API, such as opencode or pi, now has a shape in
+[0240](../decisions/0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and
+[0250](../decisions/0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md).
 
 ## What a harness needs
 
@@ -64,4 +66,4 @@ approval that wants it. A review sends repository content to the vendor, and a p
    sends a message from the TUI: identity, the marker, and an observer role that may send.
 1. Managed sessions, after that, for the harnesses that already work, to see whether the pending list and the held
    delivery are worth the loss of direct typing.
-1. A third harness, when it offers a delivery path, or through a managed session.
+1. A third harness, when it offers a `queue` path as 0240 defines it, or through a managed session.

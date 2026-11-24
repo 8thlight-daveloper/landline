@@ -5,7 +5,7 @@ approval: person
 affects: [switchboard/server, mcp/server, wake/codex, message/router, client/http, cli/command]
 builds-on: ['0010', '0020', '0060']
 partly-supersedes: ['0020', '0030', '0040', '0050', '0060']
-partly-superseded-by: ['0080']
+partly-superseded-by: ['0080', '0240']
 note: Drafted on 2026-11-11 after two hand tests of `codex queue` from inside an MCP process. It reverses the inbox decision of 0050.
 ---
 
