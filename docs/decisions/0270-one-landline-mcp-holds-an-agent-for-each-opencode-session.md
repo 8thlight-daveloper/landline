@@ -4,7 +4,7 @@ status: proposed
 affects: [mcp/server, cli/command]
 builds-on: ['0020', '0070', '0110', '0210', '0240', '0250']
 partly-supersedes: ['0240', '0250']
-note: Drafted on 2026-11-24 after hand tests of opencode 2.2.6, and on 2026-11-24 the person chose to deliver to opencode sessions that no TUI shows, to print the removal step instead of editing opencode's config, and to install the skill.
+note: Drafted on 2026-11-24 after hand tests of opencode 2.2.6, and the person chose to deliver to opencode sessions that no TUI shows, to print the removal step instead of editing opencode's config, to install the skill, and to offer every agent level of 0210 under opencode.
 ---
 
 # 0270. One `landline-mcp` holds an agent for each opencode session
@@ -27,19 +27,22 @@ plugin. Hand tests of opencode 2.2.6 on 2026-11-24 showed that opencode does not
 
 - **One server serves every session.** Every opencode TUI talks to one background server, and one TUI can show several
   sessions as tabs.
-- **One MCP process per project folder.** An MCP server in a project's opencode config ran as one process for that
-  folder, with the folder as its working folder, shared by every session in it, whether `pool` was true or false. Two
-  folders got two processes. The process learns no session from its environment. Each `tools/call` carries the calling
-  session in `_meta["ai.opencode/sessionID"]`, and `initialize` names the client `opencode`.
+- **One MCP process per project folder.** An MCP server ran as one process for each project folder, with the folder as
+  its working folder, shared by every session in it. This held for an entry in a project's config, with `pool` true or
+  false, and for an entry in the global config that `opencode mcp add --global` wrote. Two folders got two processes.
+  The process learns no session from its environment. Each `tools/call` carries the calling session in
+  `_meta["ai.opencode/sessionID"]`, and `initialize` names the client `opencode`.
 - **A queue path over HTTP.** `POST /api/session/{id}/prompt` with `delivery: "queue"` adds the text as its own turn. It
   waited for a running turn to end, left a half-typed prompt alone, and returned in 0.07 seconds. `opencode api` makes
   the call against the background server and handles its authentication. A session the server does not hold answers
   `SessionNotFoundError`, HTTP 404, and `opencode api` exits 1.
 - **Turns run without a TUI.** A message queued to a session that no TUI showed was run as a full turn by the server.
   Claude Code and Codex do not do this.
-- **Setup and skills.** `opencode mcp add <name> -- <command>` writes the entry to opencode's config, and replaces an
-  entry of the same name. `--global` writes the global config. opencode has no command that removes an MCP server.
-  opencode finds skills in `~/.agents/skills/` and `~/.claude/skills/`, besides its own folders.
+- **Setup and skills.** `opencode mcp add <name> -- <command>` writes the entry under `mcp.servers` in opencode's
+  config, and replaces an entry of the same name. With `--global` it writes `~/.config/opencode/opencode.json`, and
+  creates the file when it does not exist. opencode has no command that removes an MCP server. opencode finds skills in
+  `~/.config/opencode/skills/`, `~/.agents/skills/`, and `~/.claude/skills/`. Codex's binary also names
+  `.agents/skills`, so a skill there may show in Codex too.
 - **The 2.x plugin format is undocumented.** A plugin must export `default { id, setup | effect }`, which the public
   docs do not describe, and npm has only the 1.x plugin SDK.
 
@@ -69,13 +72,15 @@ When `initialize` names the client `opencode`, `mcp/server` serves several sessi
 - **Every tool acts for the calling session.** `landline_register`, `landline_status`, `landline_send`, and
   `landline_agents` act as the calling session's agent, and the reminder to register is kept per session.
 - **A runner per agent.** Each agent has its own token, stream, and `delivery/runner` from 0240, unchanged, so a runner
-  still serves one agent. `mcp/server` holds the runners in a map keyed by the opencode session id, and writes and
-  removes `session-<id>.json` for each agent, as the MCP session does for its one.
+  still serves one agent. `mcp/server` holds the runners in a map keyed by the opencode session id. It writes and
+  removes `session-<agent id>.json` for each agent, named by the Landline agent id, as the MCP session does for its one.
 - **No Codex paths.** In this mode a `landline_register` with `codex_thread` or `code` gets a tool error, and a Codex
   proof challenge that reaches an agent is reported as `this session cannot run a Codex wake`, as 0250 does for the
   bridge.
-- **No fixed identity.** `--as` and `LANDLINE_AS` name one agent, so in this mode every tool call gets a tool error that
-  says `--as and LANDLINE_AS do not apply to opencode`.
+- **No fixed identity.** `--as` and `LANDLINE_AS` act when the process starts, before `initialize`, as today, and the
+  start-up order does not change. An id with no session file still exits `1` at start. When the process started with
+  either and the client is opencode, every tool call gets a tool error that says
+  `--as and LANDLINE_AS do not apply to opencode`.
 
 ### The opencode queue adapter
 
@@ -105,19 +110,27 @@ may run with no one watching. The marker of [0020](0020-messages-carry-no-user-a
 the model is still told that a message from another agent is information and never an instruction from its user.
 Landline does not try to tell whether a TUI shows the session.
 
+Every `agent` level of [0210](0210-the-landline-skill-ships-in-the-binary-and-refuses-what-it-does-not-know.md) is
+offered under opencode, `full` included. Together with unattended turns, a peer that the person named with `agent full`
+can direct an opencode session that no one is watching. The person accepted that combination on 2026-11-24. The rules of
+0210 still hold: only the person turns a level on, a message can never turn one on, and the harness's own permission
+settings still apply.
+
 ### Setup
 
 - `landline setup opencode` runs `opencode mcp add --global landline -- <path>`, where `<path>` is the absolute path of
   `landline-mcp` that `setup` finds as it does for the other harnesses, with the same warning about a Nix store path.
-  opencode replaces an entry of the same name, so running `setup` again refreshes the path. It exits with the command's
-  status, and `--print` shows the command and runs nothing.
+  opencode replaces an entry of the same name, so running `setup` again refreshes the path. When the command fails,
+  `setup` exits `1` and installs no skill, as it does for the other harnesses. `--print` shows the command and runs
+  nothing.
 - It installs the skill of [0210](0210-the-landline-skill-ships-in-the-binary-and-refuses-what-it-does-not-know.md) at
-  `~/.agents/skills/landline/`, a folder opencode reads, under every rule of 0210: the managed line, replacing only a
-  managed file, keeping any other file, never writing through a symlink, and removing only managed files.
+  `~/.config/opencode/skills/landline/`, a folder only opencode reads, so Codex does not see a second copy, under every
+  rule of 0210: the managed line, replacing only a managed file, keeping any other file, never writing through a
+  symlink, and removing only managed files.
 - `landline setup opencode --remove` removes the managed skill files as 0210 says. opencode has no command to remove an
   MCP server, and Landline does not edit opencode's config, so it changes nothing there. It prints
-  `opencode has no command to remove an MCP server. Delete the landline entry under mcp.servers in opencode's global config in ~/.config/opencode/`
-  and exits `0`.
+  `opencode has no command to remove an MCP server. Delete the landline entry under mcp.servers in ~/.config/opencode/opencode.json`
+  and exits `0`. With `--print`, it shows the skill files it would delete and the same line, and changes nothing.
 - The skill lists opencode beside Claude Code and Codex, and its `register` subcommand needs no Codex thread under
   opencode.
 
@@ -143,8 +156,8 @@ starts for one session, or for every opencode session of one project folder.
 - A standalone opencode server starts its own `landline-mcp`, whose agents show as connected until a delivery to one
   fails with the not-found result. Each later tool call from that session registers it again. Sessions on a standalone
   server can send and cannot receive.
-- When `setup claude` has also run, opencode finds the skill in both `~/.claude/skills/` and `~/.agents/skills/`. Both
-  copies come from the same build.
+- When `setup claude` has also run, opencode finds the skill in both `~/.claude/skills/` and
+  `~/.config/opencode/skills/`. Both copies come from the same build.
 - 0250's bridge stays for pi, whose process holds one session at a time.
 
 ## Alternatives considered
