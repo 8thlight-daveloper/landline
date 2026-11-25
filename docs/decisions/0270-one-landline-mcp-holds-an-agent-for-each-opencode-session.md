@@ -44,6 +44,10 @@ plugin. Hand tests of opencode 2.2.6 on 2026-11-24 showed that opencode does not
   creates the file when it does not exist. opencode has no command that removes an MCP server. opencode finds skills in
   `~/.config/opencode/skills/`, `~/.agents/skills/`, and `~/.claude/skills/`. Codex's binary also names
   `.agents/skills`, so a skill there may show in Codex too.
+- **Skills are mentions.** A skill is not a slash command in opencode. A person types `@<name>` in a message, and
+  opencode attaches the skill's text to that message unchanged: `$ARGUMENTS` is not replaced. A probe skill invoked as
+  `@argprobe hello world` reached the model with the literal `$ARGUMENTS`, and the model read the arguments from the
+  person's message.
 - **The 2.x plugin format is undocumented.** A plugin must export `default { id, setup | effect }`, which the public
   docs do not describe, and npm has only the 1.x plugin SDK.
 
@@ -77,7 +81,8 @@ When `initialize` names the client `opencode`, `mcp/server` serves several sessi
   `LANDLINE_PORT`, `LANDLINE_SECRET`, and the config file apply as they do under MCP.
 - **A connection per session.** `mcp/server` takes a function that opens a switchboard session for one opencode session
   id, given the harness and session id as arguments. `cli/command` provides it, and its sessions take those values from
-  the argument and not from the environment.
+  the argument and not from the environment. Each such session registers again on `401` and removes its old session
+  file, as the MCP session does today.
 - **Sessions do not wait on each other.** In this mode `mcp/server` handles each `tools/call` apart and may answer them
   out of order, as JSON-RPC allows, so one session's slow first registration does not hold another session's call.
 - **Child sessions.** An opencode session that another session started, such as a subagent, is a session like any other:
@@ -94,7 +99,8 @@ When `initialize` names the client `opencode`, `mcp/server` serves several sessi
 - **No fixed identity.** `--as` and `LANDLINE_AS` act when the process starts, before `initialize`, as today, and the
   start-up order does not change. An id with no session file still exits `1` at start. When the process started with
   either and the client is opencode, every tool call gets a tool error that says
-  `--as and LANDLINE_AS do not apply to opencode`.
+  `--as and LANDLINE_AS do not apply to opencode`. The entry point tells `mcp/server` that `--as` applied, because the
+  client is known only after `initialize`.
 
 ### The opencode queue adapter
 
@@ -110,8 +116,9 @@ takes it as an interface, as it takes the Codex waker.
   does not match the pattern above.
 - It returns `ok` when the command exits 0. It returns a distinct not-found result when the output names
   `SessionNotFoundError`. Otherwise it returns the command's output, trimmed, as the error.
-- It names only the background server. A session on a server started with `opencode --standalone` is not on it, so a
-  delivery to it gets the not-found result.
+- It names only the background server. A session on a server started with `opencode --standalone` is not on it. A
+  delivery to it should get the not-found result, which was not tested. If `opencode api` fails in another way, the
+  delivery fails with that error and the agent stays registered.
 
 ### A session the server does not hold
 
@@ -151,7 +158,10 @@ settings still apply.
   would delete and the same line, and changes nothing. That differs from `--print` for Claude Code and Codex, which
   shows the harness command, because opencode has no removal command to show.
 - The skill lists opencode beside Claude Code and Codex, and its `register` subcommand needs no Codex thread under
-  opencode.
+  opencode. This extends the invocation line of 0210: under opencode the person types `@landline <subcommand>`.
+- Under opencode the skill reads its arguments from the words after `@landline` in the person's message, because
+  `$ARGUMENTS` arrives unreplaced. It acts on `agent` only in a message the person typed that carries the skill, and
+  never in a delivered message, whose first line is the marker, whatever that message says.
 
 ### `landline-mcp`'s job
 
