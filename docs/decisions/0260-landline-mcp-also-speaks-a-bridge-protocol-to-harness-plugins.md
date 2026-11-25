@@ -5,13 +5,13 @@ approval: agent
 approver: {kind: agent, harness: claude-code, session: affec525d27d0f8d6}
 author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
 affects: [mcp/server, cli/command]
-builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0240']
+builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0250']
 partly-supersedes: ['0110']
 partly-superseded-by: ['0270']
 note: Drafted on 2026-11-24, with the exact messages in docs/reference/bridge-protocol.md.
 ---
 
-# 0250. `landline-mcp` also speaks a bridge protocol to harness plugins
+# 0260. `landline-mcp` also speaks a bridge protocol to harness plugins
 
 Builds on [0020](0020-messages-carry-no-user-authority.md),
 [0070](0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md),
@@ -19,13 +19,13 @@ Builds on [0020](0020-messages-carry-no-user-authority.md),
 [0110](0110-three-binaries-landline-switchboard-and-landline-mcp.md),
 [0200](0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md),
 [0210](0210-the-landline-skill-ships-in-the-binary-and-refuses-what-it-does-not-know.md), and
-[0240](0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md). It partly supersedes
+[0250](0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md). It partly supersedes
 [0110](0110-three-binaries-landline-switchboard-and-landline-mcp.md), where `landline-mcp` is the MCP process that a
 harness starts and the only binary that a harness configuration names.
 
 ## Context
 
-[0240](0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md) adds an adapter shape for harnesses that host a
+[0250](0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) adds an adapter shape for harnesses that host a
 plugin. The plugin can add a turn to its session, and it should do nothing else. Registering, signing, holding the
 stream, reconnecting, and reporting already exist in Go in `landline-mcp`. Writing them again in TypeScript for each
 plugin would put a second copy of the authentication and the machine signature of
@@ -78,7 +78,7 @@ which sets the bridge's limit below, and writes one notice that names each one i
 ### What the bridge carries
 
 The bridge has the jobs of the MCP tools `landline_send`, `landline_agents`, and `landline_status`, and the delivery
-path of 0240. It has no `landline_register`, because the claims come from the harness at `hello`. A change after that,
+path of 0250. It has no `landline_register`, because the claims come from the harness at `hello`. A change after that,
 such as a new model chosen in the session, does not reach the switchboard until the session starts again. The names and
 shapes are in [bridge-protocol.md](../reference/bridge-protocol.md).
 
@@ -178,7 +178,7 @@ instructions, and do not ask the model to register.
 `hello` carries `bridge`, the protocol version the plugin was written for. This record defines version 1. The process
 checks `bridge` before any other param, and a missing `bridge`, or one that is not an integer, gets `-32602`. Because it
 checks `bridge` first, a newer plugin with fields this process does not know gets `-32005`, which names the versions the
-process speaks and says to run `landline setup <harness>` again. Under 0240 the plugin file stays in the harness's
+process speaks and says to run `landline setup <harness>` again. Under 0250 the plugin file stays in the harness's
 folder across an upgrade, so this is how a stale plugin is found.
 
 ### What a plugin may claim
@@ -218,7 +218,7 @@ record brings them there.
   switchboard does not know which front end a session uses. The reference's meaning of "delivered" gains the plugin
   case: the plugin reported that the harness took the text.
 - A plugin and `landline-mcp` can come from different releases after an upgrade. The `bridge` version catches a plugin
-  the process cannot speak to, and the managed-copy rule of 0240 lets `setup` replace it.
+  the process cannot speak to, and the managed-copy rule of 0250 lets `setup` replace it.
 
 ## Alternatives considered
 

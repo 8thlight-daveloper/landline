@@ -5,8 +5,8 @@ approval: agent
 approver: {kind: agent, harness: claude-code, session: a78d69294a0b62359}
 author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
 affects: [mcp/server, cli/command]
-builds-on: ['0020', '0070', '0110', '0210', '0240', '0250']
-partly-supersedes: ['0240', '0250']
+builds-on: ['0020', '0070', '0110', '0210', '0250', '0260']
+partly-supersedes: ['0250', '0260']
 note: Drafted on 2026-11-24 after hand tests of opencode 2.2.6, and the person chose to deliver to opencode sessions that no TUI shows, to print the removal step instead of editing opencode's config, to install the skill, and to offer every agent level of 0210 under opencode.
 ---
 
@@ -16,16 +16,16 @@ Builds on [0020](0020-messages-carry-no-user-authority.md),
 [0070](0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md),
 [0110](0110-three-binaries-landline-switchboard-and-landline-mcp.md),
 [0210](0210-the-landline-skill-ships-in-the-binary-and-refuses-what-it-does-not-know.md),
-[0240](0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md), and
-[0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md). It partly supersedes two parts of
-[0240](0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md): the plugin shape for opencode, and
+[0250](0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md), and
+[0260](0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md). It partly supersedes two parts of
+[0250](0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md): the plugin shape for opencode, and
 `landline setup opencode` writing a plugin. It partly supersedes two parts of
-[0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md): the job of `landline-mcp` as a process
+[0260](0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md): the job of `landline-mcp` as a process
 for one session, and `landline setup opencode` installing no skill.
 
 ## Context
 
-0240 and 0250 assume that each harness session starts its own `landline-mcp`, either from its MCP config or from a
+0250 and 0260 assume that each harness session starts its own `landline-mcp`, either from its MCP config or from a
 plugin. Hand tests of opencode 2.2.6 on 2026-11-24 showed that opencode does not work that way.
 
 - **One server serves every session.** Every opencode TUI talks to one background server, and one TUI can show several
@@ -58,9 +58,9 @@ plugin. Hand tests of opencode 2.2.6 on 2026-11-24 showed that opencode does not
 
 ### opencode uses the MCP shape with a queue call
 
-opencode does not use the plugin and bridge of 0250. It names `landline-mcp` in its MCP config, as Claude Code and Codex
+opencode does not use the plugin and bridge of 0260. It names `landline-mcp` in its MCP config, as Claude Code and Codex
 do, and `landline-mcp` delivers by calling opencode's queue route. This replaces the opencode entry in the table of
-0240\.
+0250\.
 
 ### One process, one agent per opencode session
 
@@ -80,7 +80,7 @@ When `initialize` names the client `opencode`, `mcp/server` serves several sessi
   every project folder, so it can hold values meant for another folder or session. In this mode the process ignores the
   identity flags (`--folder`, `--branch`, and the others that override detected values) and these variables:
   `LANDLINE_PROJECT`, `LANDLINE_MODEL`, `LANDLINE_FOLDER`, `LANDLINE_EFFORT`, `CLAUDE_EFFORT`, `CLAUDE_CODE_SESSION_ID`,
-  and `AI_AGENT`, as the bridge of 0250 does. It writes one notice that names each one it ignored. `LANDLINE_URL`,
+  and `AI_AGENT`, as the bridge of 0260 does. It writes one notice that names each one it ignored. `LANDLINE_URL`,
   `LANDLINE_PORT`, `LANDLINE_SECRET`, and the config file apply as they do under MCP.
 - **A connection per session.** `mcp/server` takes a function that opens a switchboard session for one opencode session
   id, given the harness and session id as arguments. `cli/command` provides it, and its sessions take those values from
@@ -93,11 +93,11 @@ When `initialize` names the client `opencode`, `mcp/server` serves several sessi
   This was not tested.
 - **Every tool acts for the calling session.** `landline_register`, `landline_status`, `landline_send`, and
   `landline_agents` act as the calling session's agent, and the reminder to register is kept per session.
-- **A runner per agent.** Each agent has its own token, stream, and `delivery/runner` from 0240, unchanged, so a runner
+- **A runner per agent.** Each agent has its own token, stream, and `delivery/runner` from 0250, unchanged, so a runner
   still serves one agent. `mcp/server` holds the runners in a map keyed by the opencode session id. It writes and
   removes `session-<agent id>.json` for each agent, named by the Landline agent id, as the MCP session does for its one.
 - **No Codex paths.** In this mode a `landline_register` with `codex_thread` or `code` gets a tool error, and a Codex
-  proof challenge that reaches an agent is reported as `this session cannot run a Codex wake`, as 0250 does for the
+  proof challenge that reaches an agent is reported as `this session cannot run a Codex wake`, as 0260 does for the
   bridge.
 - **No fixed identity.** `--as` and `LANDLINE_AS` act when the process starts, before `initialize`, as today, and the
   start-up order does not change. An id with no session file still exits `1` at start. When the process started with
@@ -168,7 +168,7 @@ settings still apply.
 
 ### `landline-mcp`'s job
 
-The job that 0250 gives `landline-mcp`, the process for one session, becomes: the process that a harness or its plugin
+The job that 0260 gives `landline-mcp`, the process for one session, becomes: the process that a harness or its plugin
 starts for one session, or for every opencode session of one project folder.
 
 ## Consequences
@@ -194,16 +194,16 @@ starts for one session, or for every opencode session of one project folder.
   `~/.config/opencode/skills/`. After an upgrade where the person runs `setup` for only one harness, the two copies can
   come from different builds. Which one opencode loads was not tested. Running `setup` for both harnesses makes them
   match.
-- 0250's bridge stays for pi, whose process holds one session at a time.
+- 0260's bridge stays for pi, whose process holds one session at a time.
 
 ## Alternatives considered
 
-- **A plugin and the bridge, as 0240 planned.** The plugin would load once for many sessions, so 0250's one process per
+- **A plugin and the bridge, as 0250 planned.** The plugin would load once for many sessions, so 0260's one process per
   session would need routing anyway, and the 2.x plugin format is undocumented.
 - **Deliver only to a session a TUI shows.** It would avoid unattended turns, but opencode has no tested way to tell
   which sessions a TUI shows. The person chose to deliver anyway.
 - **Queue with `resume: false`.** The message would wait until the session next runs, so a TUI that is open and idle
-  would not start the turn, which fails the queue bar of 0240.
+  would not start the turn, which fails the queue bar of 0250.
 - **Call opencode's HTTP API directly.** It would need the server's address and password, which live in a file in the
   person's config, and would put that credential in Landline. `opencode api` already finds the server and signs in.
 - **Edit opencode's config on `--remove`.** It would remove the entry without the person's help, and would mean Landline

@@ -1,8 +1,8 @@
 # Bridge protocol
 
 The messages between a harness plugin and `landline-mcp` that
-[0250](../decisions/0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) names. The delivery rules
-they carry are in [0240](../decisions/0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md). The switchboard
+[0260](../decisions/0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) names. The delivery rules
+they carry are in [0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md). The switchboard
 side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 ## Starting the process

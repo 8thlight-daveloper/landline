@@ -11,7 +11,7 @@ partly-superseded-by: ['0270']
 note: Drafted on 2026-11-24, and the person approved its TypeScript plugins tested with the Node test runner, the plugin that setup installs, and the queue bar on 2026-11-24.
 ---
 
-# 0240. A harness receives through an adapter that queues a turn
+# 0250. A harness receives through an adapter that queues a turn
 
 Builds on [0020](0020-messages-carry-no-user-authority.md),
 [0070](0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md),
@@ -21,7 +21,7 @@ Builds on [0020](0020-messages-carry-no-user-authority.md),
 either has one or cannot receive. `Wake(target, text)` itself stays. It partly supersedes
 [0070](0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md), where a harness joins Landline by adding one
 delivery adapter that the MCP process can run.
-[0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) defines the bridge that the plugin shape
+[0260](0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) defines the bridge that the plugin shape
 below uses.
 
 ## Context
@@ -94,7 +94,7 @@ passed. opencode and pi have not been tested, so their adapters wait for that te
 | Plugin with the bridge    | opencode, pi | The Landline plugin inside the harness | The plugin calls the harness's own queue API    |
 
 The first two exist today and do not change. The third is new, its harnesses wait for the hand test above, and it uses
-the bridge of [0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md).
+the bridge of [0260](0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md).
 
 ### One delivery core, two front ends
 
@@ -112,10 +112,10 @@ working folder.
   returns.
 - The MCP front end's handler delivers and reports before it returns, so `landline-mcp` under MCP still reads one
   delivery at a time, as today. The bridge front end's handler queues the delivery and returns at once, so the bridge
-  can keep the per-delivery limits of 0250. The marker check and each limit belong to the front end, not the runner.
+  can keep the per-delivery limits of 0260. The marker check and each limit belong to the front end, not the runner.
 - `mcp/server` moves to position 4 and depends on `delivery/runner`. It keeps the MCP tools.
 - The bridge front end is a new driver component, `bridge/server`, at position 4, which depends on `delivery/runner`.
-- The protocol choice of 0250 is a new driver component, `protocol/selector`, at position 5, which depends on
+- The protocol choice of 0260 is a new driver component, `protocol/selector`, at position 5, which depends on
   `mcp/server` and `bridge/server`. It reads the first request and hands the process to one of them. `cmd/landline-mcp`
   only wires it.
 
@@ -156,7 +156,7 @@ warns about a Nix store path as it does today. The plugin starts that path. Only
 from the embedded source.
 
 A plugin carries the bridge protocol version it was written for, and `landline-mcp` refuses one it does not speak, as
-[0250](0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) says. A person who upgrades Landline and
+[0260](0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) says. A person who upgrades Landline and
 does not run `setup` again learns this from the refusal.
 
 ## Consequences

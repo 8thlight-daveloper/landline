@@ -1,7 +1,7 @@
 # Steering a running turn
 
 A direction and not a decision. Nothing here is built, and no record depends on it.
-[0240](../decisions/0240-a-harness-receives-through-an-adapter-that-queues-a-turn.md) defines one delivery mode,
+[0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) defines one delivery mode,
 `queue`, and leaves room for others. This note says what a second mode, `steer`, would need.
 
 ## Why
@@ -32,5 +32,5 @@ sent during a turn waits for the turn to end, so a channel event is a queue and 
   with the reason, or fall back to `queue`. Failing matches 0070, where a send to an agent that is not connected fails
   and the sender decides what to do next.
 - **How the sender asks.** A `mode` field on `POST /v1/send` and on `landline_send`, `queue` by default.
-- **The adapter's list.** Each adapter states its modes, as 0240 says, and the switchboard learns them at registration
+- **The adapter's list.** Each adapter states its modes, as 0250 says, and the switchboard learns them at registration
   so it can refuse a steer before it sends one.
