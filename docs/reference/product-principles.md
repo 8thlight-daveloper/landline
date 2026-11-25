@@ -110,6 +110,15 @@ that also revokes machines, or a write through a link into another repository.
 
 Records: 0170, 0190, 0200, 0210, 0220, 0240
 
+### P9. An agent is a user. Write what it reads so it can act without a person
+
+Every output an agent reads, such as a tool result, an error, the skill, or a delivered message, names whose state it
+describes, uses ids the agent can pass back, and gives the next step as a tool call or a command. An agent reads the
+text without a person to interpret it, so a line that needs a gloss is a defect. This does not permit giving an agent
+authority that P1 withholds, or text that suits an agent at the cost of what the person sees.
+
+Records: 0280
+
 These principles are not points in a score. Privacy, correctness, ownership, and explicit commitments constrain
 convenience. Within those constraints, reduce avoidable work and uncertainty, then prefer a smaller and more reversible
 change.
@@ -127,3 +136,6 @@ change.
 - **P4 and a compact screen.** The TUI shows a state as a shape and a legend and not as a word, so a screen reader hears
   the shape's name (0150). The word stays in `landline agents` and its JSON form. A setting to bring it back needs a
   stored format.
+- **P9 and P1 on a peer's message.** P9 makes an agent's experience a goal, and P1 says a peer's message is information
+  and not the person's word. Writing a message so that an agent can act on it does not make the agent's sender its
+  authority.

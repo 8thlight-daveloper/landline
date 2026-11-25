@@ -47,3 +47,12 @@ review finding at the edge of a fix from the round before is a sign that the fix
 by asking which part to take out.
 
 Records: 0220, 0240
+
+### C4. Text that crosses a process names its subject
+
+An error or a status that one process writes and another shows never says "this session", "you", or "here", because the
+reader is somewhere else. It names the agent, the machine, or the switchboard it is about, by id or address. A process
+that passes such text on adds what only it knows, as the switchboard adds the recipient's id to a failed send. This does
+not permit a program that reads the text, by C1.
+
+Records: 0280
