@@ -1,6 +1,9 @@
 ---
 category: architecture
-status: proposed
+status: accepted
+approval: agent
+approver: {kind: agent, harness: claude-code, session: a78d69294a0b62359}
+author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
 affects: [mcp/server, cli/command]
 builds-on: ['0020', '0070', '0110', '0210', '0240', '0250']
 partly-supersedes: ['0240', '0250']
