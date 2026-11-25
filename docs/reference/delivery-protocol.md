@@ -168,7 +168,9 @@ A message to oneself is refused as before.
 
 `POST /v1/deliveries/{id}/report` takes `DeliveryReport` (`ok`, `error`). Only the agent the delivery went to may report
 it, otherwise `403`. An unknown or already reported id is `404`. "Delivered" means the channel event was written,
-`codex queue` returned 0, or a harness plugin reported that the harness took the text
+`codex queue` returned 0, `opencode api` returned 0
+([0270](../decisions/0270-one-landline-mcp-holds-an-agent-for-each-opencode-session.md)), or a harness plugin reported
+that the harness took the text
 ([0250](../decisions/0250-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md)). It never means the agent
 read or acted on the text.
 
