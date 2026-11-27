@@ -3,19 +3,22 @@
 The components in [architecture.yaml](../../architecture.yaml), with their position and kind. A core component is pure.
 A driver does input and output.
 
-| Component            | Position | Kind   | Does                                                                                                                              |
-| -------------------- | -------- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `agent/registry`     | 1        | core   | Registers agents and looks one up by exact id                                                                                     |
-| `message/router`     | 1        | core   | Checks a send request, stamps the sender, and chooses the recipients                                                              |
-| `machine/registry`   | 1        | core   | Holds invites and machines as values, counts failed redeems, and checks a machine's signed request against a given time           |
-| `log/store`          | 2        | driver | Appends envelopes to a file and reads them back                                                                                   |
-| `wake/codex`         | 2        | driver | Queues a turn into a Codex session with `codex queue`                                                                             |
-| `client/http`        | 2        | driver | Calls the switchboard's HTTP API                                                                                                  |
-| `switchboard/server` | 3        | driver | Serves the HTTP API, holds agents, tokens, and observers in memory, and joins the core components to the store                    |
-| `cli/command`        | 3        | driver | The commands of `landline` except `agents`: setup, claude, server, register, send, log, join, and a session that holds the stream |
-| `mcp/server`         | 3        | driver | Serves the register, agents, and send tools over MCP, holds the delivery stream, and hands each delivery on                       |
-| `agent/viewer`       | 3        | driver | The screen packages of the `tui/` module. Show the agent list on a terminal, and only read                                        |
-| `menubar/viewer`     | 3        | driver | The packages of the `menubar/` module. Show the agents in a macOS menu bar item, and run `landline` for server and setup          |
+| Component            | Position | Kind   | Does                                                                                                                                   |
+| -------------------- | -------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent/registry`     | 1        | core   | Registers agents and looks one up by exact id                                                                                          |
+| `message/router`     | 1        | core   | Checks a send request, stamps the sender, and chooses the recipients                                                                   |
+| `machine/registry`   | 1        | core   | Holds invites and machines as values, counts failed redeems, and checks a machine's signed request against a given time                |
+| `log/store`          | 2        | driver | Appends envelopes to a file and reads them back                                                                                        |
+| `wake/codex`         | 2        | driver | Queues a turn into a Codex session with `codex queue`                                                                                  |
+| `client/http`        | 2        | driver | Calls the switchboard's HTTP API                                                                                                       |
+| `switchboard/server` | 3        | driver | Serves the HTTP API, holds agents, tokens, and observers in memory, and joins the core components to the store                         |
+| `cli/command`        | 3        | driver | The commands of `landline` except `agents`: setup, claude, server, register, send, log, join, and the session that registers the agent |
+| `agent/viewer`       | 3        | driver | The screen packages of the `tui/` module. Show the agent list on a terminal, and only read                                             |
+| `menubar/viewer`     | 3        | driver | The packages of the `menubar/` module. Show the agents in a macOS menu bar item, and run `landline` for server and setup               |
+| `delivery/runner`    | 3        | driver | Holds the delivery stream, reconnects with backoff, and hands each delivery with its read time to the front end's handler              |
+| `mcp/server`         | 4        | driver | Serves the register, agents, and send tools over MCP, and delivers through a channel event or `wake/codex`                             |
+| `bridge/server`      | 4        | driver | Speaks the bridge protocol with a harness plugin, maps its requests to the session, and sends it deliveries one at a time              |
+| `protocol/selector`  | 5        | driver | Reads the first request of `landline-mcp` that is not `ping` and hands the process to `mcp/server` or `bridge/server`                  |
 
 `agent/viewer` is the one component outside `internal/`. It is the set of screen packages under `tui/internal/`, in the
 `tui/` Go module. They hold their own small copies of the switchboard's JSON types and import no root package and no
@@ -47,9 +50,10 @@ path before it listens. It never writes, renames, or deletes the old file. Befor
 `$HOME/.local/share/landline/switchboard.lock` and holds an exclusive lock on it until it exits.
 `cmd/landline-switchboard` passes both paths in. `cli/command` writes `$HOME/.config/landline/machine.key` on
 `landline server join --code`, and reads it to sign a registration and to refuse `join` without a code while a key is
-saved. `mcp/server` reads no file. `cmd/landline-mcp` signs through `cli/command`, which reads the key. `agent/viewer`
-and `menubar/viewer` read the key with their own copies of the reader. `client/http` and `machine/registry` read and
-write no file.
+saved. `mcp/server`, `delivery/runner`, and `protocol/selector` read no file. `bridge/server` reads the file system only
+to check that a `hello` folder exists, and writes no file. `cmd/landline-mcp` signs through `cli/command`, which reads
+the key. `agent/viewer` and `menubar/viewer` read the key with their own copies of the reader. `client/http` and
+`machine/registry` read and write no file.
 
 `$HOME/.config/landline/config.toml` holds the switchboard's settings in a `[server]` table
 ([0220](../decisions/0220-the-switchboard-reads-its-settings-from-the-config-and-keeps-machines-json-in-the-data-directory.md)).
@@ -71,3 +75,6 @@ switchboard code. `tui/main.go` builds `landline`. It handles `agents` itself wi
 `agent/viewer`, converts each row to the root model's type for the attribute text, and hands every other command to
 `cli/command`. It is the only file of the `tui/` module that imports root packages. The switchboard takes its store as
 an interface, and `mcp/server` takes its Codex waker as one, so the wiring in the entry points is what joins them.
+`delivery/runner`, `bridge/server`, and `protocol/selector` come from
+[0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and are not built yet. Until they
+are, `mcp/server` still holds the delivery stream.

@@ -4,11 +4,11 @@ status: accepted
 approval: agent
 approver: {kind: agent, harness: claude-code, session: affec525d27d0f8d6}
 author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
-affects: [mcp/server, cli/command]
+affects: [mcp/server, cli/command, bridge/server, protocol/selector]
 builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0250']
 partly-supersedes: ['0110']
 partly-superseded-by: ['0270']
-note: Drafted on 2026-11-24, with the exact messages in docs/reference/bridge-protocol.md.
+note: Drafted on 2026-11-24, with the exact messages in docs/reference/bridge-protocol.md. On 2026-11-26 the person settled three gaps the bridge contract found, -32601 for a method the bridge does not have even before hello, a give-up notice that names the delivery and the real wait, and the text of the notice for a refused report.
 ---
 
 # 0260. `landline-mcp` also speaks a bridge protocol to harness plugins
@@ -63,7 +63,8 @@ first request whose method is not `ping`.
   `batch requests are not supported`) are handled as today and pick nothing. A notification that the MCP front end reads
   today, such as one it marks as seen, is still read.
 
-After the bridge is chosen, a method that does not start with `landline/`, other than `ping`, gets `-32601`.
+After the bridge is chosen, a method the bridge does not have gets `-32601`, before or after `hello`. A method that does
+not start with `landline/`, other than `ping`, is one of them.
 
 No flag or config key picks the protocol. An MCP harness names `landline-mcp` in its MCP config, as today. A plugin
 harness starts it from the plugin, which may have no MCP config, as pi has none.
@@ -109,8 +110,9 @@ instructions, and do not ask the model to register.
   `project_peers`, then opens the stream. This is new: the MCP session registers when it is first used and attaches only
   when the model calls `landline_register`. The bridge has no model call to wait for. The `hello` result comes before
   any `landline/delivery` or `landline/registered`.
-- **`hello` succeeds once.** Before a `hello` succeeds, a request other than `landline/describe`, `landline/hello`, and
-  `ping` gets `-32002`. A `hello` after one that succeeded gets `-32600`.
+- **`hello` succeeds once.** Before a `hello` succeeds, a request for `landline/send`, `landline/agents`,
+  `landline/status`, or `landline/report` gets `-32002`, because it can succeed once `hello` does. A method the bridge
+  does not have gets `-32601`, because no `hello` makes it work. A `hello` after one that succeeded gets `-32600`.
 - **A problem on this machine is not retried.** When registering fails before any call to the switchboard, such as on a
   config file that cannot be read or a missing machine key, `hello` gets `-32007` with the problem's text, as the MCP
   session reports it today. The plugin shows it and does not retry, because waiting does not fix it.
@@ -138,7 +140,8 @@ instructions, and do not ask the model to register.
   deliveries it still holds from that stream to the plugin, and reports each one as failed with
   `the stream ended before delivery`. The sender of a delivery still waiting gets that answer at once. A report the
   switchboard refuses with `404` is one whose sender already had `not connected`, and the process takes it silently. A
-  delivery already with the plugin is reported as the plugin reports it, and a `404` for it gets a notice.
+  delivery already with the plugin is reported as the plugin reports it, and a `404` for it gets a notice. The notice is
+  `the switchboard refused the report for delivery <id>: <its error text>`.
 
 ### Deliveries
 
@@ -160,12 +163,12 @@ instructions, and do not ask the model to register.
   finish, so a sender who sends again may cause a second copy. The process waits up to 15 seconds more for the late
   report before it sends the next delivery, so two deliveries do not overlap inside the harness unless the plugin goes
   30 seconds without a report. It answers a late report with `-32006`, the same answer as for an unknown id, and does
-  not pass it on. After those 30 seconds it writes the notice `the plugin has not reported a delivery for 30 seconds`
-  and goes on with the next delivery.
+  not pass it on. After those 30 seconds it writes the notice `the plugin has not reported delivery <id> for <wait>` and
+  goes on with the next delivery. `<wait>` is twice the limit, written as a Go duration, so it is `30s` by default.
 - **A switchboard that waits less than 15 seconds.** `--delivery-timeout` and `[server]` can shorten the switchboard's
   wait. Then a report from these rules can come after the switchboard gave up. The switchboard refuses it with `404`,
-  the process writes a notice, and the sender sees `no delivery report`. A person who shortens the wait under 15 seconds
-  gets that answer for every slow plugin delivery.
+  the process writes the notice for a refused report above, and the sender sees `no delivery report`. A person who
+  shortens the wait under 15 seconds gets that answer for every slow plugin delivery.
 - **The limits can be shortened for tests.** `LANDLINE_BRIDGE_DELIVERY_LIMIT`, a Go duration, replaces the 15 seconds,
   and the late-report wait is the same length again. Acceptance scenarios start the process themselves and set it. The
   plugin removes it from the environment it starts the process with, so a value in a person's shell never reaches a

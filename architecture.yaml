@@ -1,6 +1,8 @@
 # The rules of docs/decisions/0010-one-go-program-over-http.md, 0030-wake-adapters-per-harness.md,
-# 0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md, and
-# 0110-three-binaries-landline-switchboard-and-landline-mcp.md, as data.
+# 0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md,
+# 0110-three-binaries-landline-switchboard-and-landline-mcp.md,
+# 0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md, and
+# 0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md, as data.
 # The dependency rules, as data. A checker compares this with a graph that a
 # language adapter extracts from the code. Protected like a contract.
 
@@ -35,6 +37,9 @@ drivers:
   - switchboard/server
   - cli/command
   - mcp/server
+  - delivery/runner
+  - bridge/server
+  - protocol/selector
   - agent/viewer
   - menubar/viewer
 
@@ -65,9 +70,18 @@ components:
   - name: cli/command
     position: 3
     depends_on: [client/http]
-  - name: mcp/server
+  - name: delivery/runner
     position: 3
     depends_on: []
+  - name: mcp/server
+    position: 4
+    depends_on: [delivery/runner]
+  - name: bridge/server
+    position: 4
+    depends_on: [delivery/runner]
+  - name: protocol/selector
+    position: 5
+    depends_on: [mcp/server, bridge/server]
   # The screen packages of the tui/ module, which is its own Go module outside components_root. They reach the switchboard
   # over HTTP and import no root package. Only tui/main.go imports the root module.
   - name: agent/viewer

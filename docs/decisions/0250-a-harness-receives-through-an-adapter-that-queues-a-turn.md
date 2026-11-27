@@ -4,7 +4,7 @@ status: accepted
 approval: agent
 approver: {kind: agent, harness: claude-code, session: affec525d27d0f8d6}
 author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b537f75bf07a}
-affects: [mcp/server, wake/codex, cli/command]
+affects: [mcp/server, wake/codex, cli/command, delivery/runner, bridge/server, protocol/selector]
 builds-on: ['0020', '0070', '0110', '0210']
 partly-supersedes: ['0030', '0070']
 partly-superseded-by: ['0270']

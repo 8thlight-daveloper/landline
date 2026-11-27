@@ -35,7 +35,8 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
   pick nothing. A request that today gets `-32600` for a bad `id` or a missing `method` gets the same answer. A line
   that is not JSON gets `-32700`, and a batch gets `-32600` with `batch requests are not supported`, as today. None of
   them picks the protocol.
-- After the bridge is chosen, a method that does not start with `landline/`, other than `ping`, gets `-32601`.
+- After the bridge is chosen, a method the bridge does not have gets `-32601`, before or after `hello`. A method that
+  does not start with `landline/`, other than `ping`, is one of them.
 - A bridge request in a process started with `--as` or `LANDLINE_AS` gets `-32600` with
   `--as and LANDLINE_AS do not apply to the bridge`.
 - In the bridge, the process ignores `--channel`, its identity flags, and the variables the plugin removes other than
@@ -49,7 +50,7 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 | `-32600` | A batch, a `landline/hello` after one that succeeded, or a bridge request under `--as` or `LANDLINE_AS`                                                                             |
 | `-32601` | An unknown method                                                                                                                                                                   |
 | `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not                                                                                     |
-| `-32002` | A request other than `landline/describe`, `landline/hello`, or `ping` before a `hello` succeeded. The message is `this session has not reached the Landline switchboard yet`        |
+| `-32002` | `landline/send`, `landline/agents`, `landline/status`, or `landline/report` before a `hello` succeeded. The message is `this session has not reached the Landline switchboard yet`  |
 | `-32003` | The switchboard refused the call. `message` holds the switchboard's error text                                                                                                      |
 | `-32004` | The switchboard could not be reached. `message` says why                                                                                                                            |
 | `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix                                                                                   |
@@ -78,7 +79,7 @@ stream. The result comes before any `landline/delivery` or `landline/registered`
 | Param             | Required | Holds                                                        |
 | ----------------- | -------- | ------------------------------------------------------------ |
 | `bridge`          | Yes      | The protocol version the plugin was written for. This is `1` |
-| `harness`         | Yes      | The harness name, such as `opencode` or `pi`                 |
+| `harness`         | Yes      | The harness name, such as `pi`                               |
 | `session`         | Yes      | The harness's own id for the session                         |
 | `folder`          | No       | The full path of the folder the session works in             |
 | `harness_version` | No       | The harness version                                          |
@@ -106,7 +107,7 @@ stream. The result comes before any `landline/delivery` or `landline/registered`
 | `project_peers` | From `POST /v1/attach`                |
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"landline/hello","params":{"bridge":1,"harness":"opencode","session":"ses_7f3a","folder":"/home/alpha/app","model":"example-model"}}
+{"jsonrpc":"2.0","id":2,"method":"landline/hello","params":{"bridge":1,"harness":"pi","session":"s-7f3a","folder":"/home/alpha/app","model":"example-model"}}
 {"jsonrpc":"2.0","id":2,"result":{"id":"a3f9","project":"app","project_peers":1}}
 ```
 
@@ -135,13 +136,15 @@ Each delivery has 15 seconds from the moment the process reads it from the strea
 - When the plugin has not reported a delivery within its 15 seconds, the process reports
   `the plugin did not report the delivery, and it may still arrive`. It waits up to 15 seconds more for the late report
   before it sends the next delivery. After those 30 seconds in all, it writes the notice
-  `the plugin has not reported a delivery for 30 seconds` and goes on.
-- When the switchboard's wait is shorter than these limits, it refuses a late report with `404`. The process writes a
-  notice, and the sender sees `no delivery report`.
+  `the plugin has not reported delivery <id> for <wait>` and goes on. `<wait>` is twice the limit as a Go duration,
+  `30s` by default.
+- When the switchboard's wait is shorter than these limits, it refuses a late report with `404`. The process writes the
+  notice `the switchboard refused the report for delivery <id>: <its error text>`, and the sender sees
+  `no delivery report`.
 - When the stream ends, the process sends none of the deliveries it still holds from that stream, and reports each one
   as failed with `the stream ended before delivery`. A `404` for such a report means its sender already had
   `not connected`, and the process takes it silently. A delivery already with the plugin is reported as the plugin
-  reports it, and a `404` for it gets a notice.
+  reports it, and a `404` for it gets the same notice.
 - A late report gets `-32006`, the same answer as for an unknown id.
 - A Codex proof challenge never reaches a bridge session. If one arrives, the process reports
   `this session cannot run a Codex wake`, because the bridge front end has no Codex waker.
