@@ -24,6 +24,20 @@ approvals:
   note: Adversarial review by a fresh subagent of the author's session, after seven
     rejected rounds whose findings were fixed; 90 of 90 wrong builds caught
 - gate: contracts
+  unit: contracts/delivery/runner
+  hash: sha256:6e8545a324d3e8396815857cdefb67956b6b3c6381c495bfe3b820605c06d7ff
+  approver:
+    kind: agent
+    harness: claude-code
+    session: a9ca446059f6b13fc
+  author:
+    kind: agent
+    harness: claude-code
+    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
+  date: 2026-11-27
+  note: Adversarial review by a fresh subagent of the author's session, second round
+    after the first rejected; 34 of 34 wrong builds caught
+- gate: contracts
   unit: contracts/machine/registry
   hash: sha256:9f78b37be86acc237163e2b884330845c41d9b0cc50084f6f9627b2227d0e6cf
   approver:
