@@ -5,6 +5,7 @@ package server
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -173,14 +174,32 @@ type message struct {
 }
 
 type notices struct {
-	mu   sync.Mutex
-	text strings.Builder
+	mu     sync.Mutex
+	text   strings.Builder
+	writes []string
 }
 
 func (n *notices) Write(p []byte) (int, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	n.writes = append(n.writes, string(p))
 	return n.text.Write(p)
+}
+
+const notOneLine = "a notice write that is not one whole line"
+
+func (n *notices) lines() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var lines []string
+	for _, write := range n.writes {
+		if strings.Count(write, "\n") != 1 || !strings.HasSuffix(write, "\n") {
+			lines = append(lines, fmt.Sprintf("%s: %q", notOneLine, write))
+			continue
+		}
+		lines = append(lines, strings.TrimSuffix(write, "\n"))
+	}
+	return lines
 }
 
 func (n *notices) String() string {
@@ -307,6 +326,11 @@ func (r *rig) finish() {
 	case <-waitTimer():
 		r.t.Errorf("standard output was not closed")
 		return
+	}
+	for _, line := range r.noticeLines() {
+		if strings.HasPrefix(line, notOneLine) {
+			r.t.Errorf("%s", line)
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -455,11 +479,7 @@ func (r *rig) deliverText(id, text string, envelope model.Envelope, readAt time.
 }
 
 func (r *rig) noticeLines() []string {
-	text := r.notices.String()
-	if !strings.HasSuffix(text, "\n") {
-		return nil
-	}
-	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	return r.notices.lines()
 }
 
 func (r *rig) waitNotice(want string) {

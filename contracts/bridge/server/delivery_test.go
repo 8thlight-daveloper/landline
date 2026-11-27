@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/8thlight-daveloper/landline/internal/model"
 )
@@ -461,10 +462,10 @@ func TestANoticeCleansControlCharactersFromTheErrorText(t *testing.T) {
 func TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText(t *testing.T) {
 	r := newRig(t, setup{})
 	r.hello()
-	dirtyID := "d-1\u2028\u2029\u200b\x1b"
-	cleanID := "d-1    "
+	dirtyID := "d-1\u2028\u2029\u200b\x1b\u0085\u009b\u200c"
+	cleanID := "d-1      \u200c"
 	r.reports.mu.Lock()
-	r.reports.fail[dirtyID] = errors.New("refused\nline\u2028para\u2029zero\u200bright\u202eend\x07")
+	r.reports.fail[dirtyID] = errors.New("refused\nline\u2028para\u2029zero\u200bright\u202eend\x07 isolate\u2066bom\ufeffjoiner\u2060 kept: a\u200cb\u200dc\u00add")
 	r.reports.mu.Unlock()
 	r.deliver(dirtyID, r.clock.Now())
 	r.waitNotifications("landline/delivery", 1)
@@ -472,11 +473,171 @@ func TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText(t *t
 	r.waitReport(dirtyID, 1)
 	r.clock.Advance(limit)
 	want := []string{
-		"the switchboard refused the report for delivery " + cleanID + ": refused line para zero right end ",
+		"the switchboard refused the report for delivery " + cleanID + ": refused line para zero right end  isolate bom joiner  kept: a\u200cb\u200dc\u00add",
 		"the plugin has not reported delivery " + cleanID + " for 30s",
 	}
 	r.eventually("both cleaned notices", func() bool { return len(r.noticeLines()) == 2 })
 	if got := r.noticeLines(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices %q, want %q", got, want)
 	}
+}
+
+func TestTheStreamEndNoticeIsCleanedToo(t *testing.T) {
+	r := newRig(t, setup{})
+	r.hello()
+	r.deliver("d-1", r.clock.Now())
+	r.waitNotifications("landline/delivery", 1)
+	dirtyID := "d-2\u2028\u202e\x1b\u009b\u200c"
+	r.reports.mu.Lock()
+	r.reports.fail[dirtyID] = errors.New("refused\nline\u2066isolate\ufeffend\x07 kept: a\u200db")
+	r.reports.mu.Unlock()
+	r.deliver(dirtyID, r.clock.Now())
+	r.bridge.StreamEnded()
+	r.waitReport(dirtyID, 1)
+	r.waitNotice("the switchboard refused the report for delivery d-2    \u200c: refused line isolate end  kept: a\u200db")
+}
+
+func TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept(t *testing.T) {
+	kept := map[rune]bool{0x200c: true, 0x200d: true, 0xad: true}
+	var dirty, clean strings.Builder
+	dirty.WriteString("spaces\u00a0and\u3000stay ")
+	clean.WriteString("spaces\u00a0and\u3000stay ")
+	for _, table := range []*unicode.RangeTable{unicode.Cc, unicode.Zl, unicode.Zp, unicode.Cf} {
+		for _, each := range everyRune(table) {
+			dirty.WriteString("x" + string(each))
+			if kept[each] {
+				clean.WriteString("x" + string(each))
+			} else {
+				clean.WriteString("x ")
+			}
+		}
+	}
+	r := newRig(t, setup{})
+	r.hello()
+	r.reports.mu.Lock()
+	r.reports.fail["d-1"] = errors.New(dirty.String())
+	r.reports.mu.Unlock()
+	r.deliver("d-1", r.clock.Now())
+	r.waitNotifications("landline/delivery", 1)
+	r.clock.Advance(limit)
+	r.waitNotice("the switchboard refused the report for delivery d-1: " + clean.String())
+}
+
+func dirtyAndClean() (string, string) {
+	var dirty, clean strings.Builder
+	stays := "spaces\u00a0and\u3000private\ue000unassigned\u0378é😀 "
+	dirty.WriteString(stays)
+	clean.WriteString(stays)
+	kept := map[rune]bool{0x200c: true, 0x200d: true, 0xad: true}
+	for _, table := range []*unicode.RangeTable{unicode.Cc, unicode.Zl, unicode.Zp, unicode.Cf} {
+		for _, each := range everyRune(table) {
+			dirty.WriteString("x" + string(each))
+			if kept[each] {
+				clean.WriteString("x" + string(each))
+			} else {
+				clean.WriteString("x ")
+			}
+		}
+	}
+	return dirty.String(), clean.String()
+}
+
+func TestEveryNoticePathCleansTheIDAndTheErrorTheSameWay(t *testing.T) {
+	dirty, clean := dirtyAndClean()
+	dirtyID, cleanID := "d-"+dirty, "d-"+clean
+	refused := "the switchboard refused the report for delivery " + cleanID + ": " + clean
+	start := func(t *testing.T) *rig {
+		r := newRig(t, setup{})
+		r.hello()
+		r.reports.mu.Lock()
+		r.reports.fail[dirtyID] = errors.New(dirty)
+		r.reports.mu.Unlock()
+		return r
+	}
+	t.Run("the plugin's report", func(t *testing.T) {
+		r := start(t)
+		r.deliver(dirtyID, r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.reportFromPlugin(2, dirtyID, map[string]any{"ok": true})
+		r.waitNotice(refused)
+	})
+	t.Run("the bridge's own report and the give-up", func(t *testing.T) {
+		r := start(t)
+		r.deliver(dirtyID, r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.clock.Advance(limit)
+		r.waitNotice(refused)
+		r.clock.Advance(limit)
+		r.waitNotice("the plugin has not reported delivery " + cleanID + " for 30s")
+	})
+	t.Run("the stream end", func(t *testing.T) {
+		r := start(t)
+		r.deliver("d-1", r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.deliver(dirtyID, r.clock.Now())
+		r.bridge.StreamEnded()
+		r.waitNotice(refused)
+	})
+	t.Run("a delivery refused at Deliver", func(t *testing.T) {
+		r := start(t)
+		envelope := model.Envelope{ID: "m-1", From: "b7c1", Thread: "main", Kind: model.KindChat, Body: "no marker"}
+		r.deliverText(dirtyID, "The build is green.", envelope, r.clock.Now())
+		r.waitNotice(refused)
+	})
+	t.Run("a held delivery dropped as busy", func(t *testing.T) {
+		r := start(t)
+		r.deliver("d-1", r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.deliver(dirtyID, r.clock.Now())
+		r.clock.Advance(limit)
+		r.waitNotice(refused)
+	})
+	t.Run("a report handled past the deadline", func(t *testing.T) {
+		r := start(t)
+		r.deliver(dirtyID, r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.clock.MoveWithoutFiring(limit)
+		r.reportFromPlugin(2, dirtyID, map[string]any{"ok": true})
+		r.waitNotice(refused)
+	})
+	t.Run("a held delivery at the session ending", func(t *testing.T) {
+		r := start(t)
+		r.deliver("d-1", r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.deliver(dirtyID, r.clock.Now())
+		r.in.Close()
+		select {
+		case <-r.done:
+		case <-waitTimer():
+			t.Fatal("serve did not return")
+		}
+		r.waitNotice(refused)
+	})
+	t.Run("the session ending", func(t *testing.T) {
+		r := start(t)
+		r.deliver(dirtyID, r.clock.Now())
+		r.waitNotifications("landline/delivery", 1)
+		r.in.Close()
+		select {
+		case <-r.done:
+		case <-waitTimer():
+			t.Fatal("serve did not return")
+		}
+		r.waitNotice(refused)
+	})
+}
+
+func everyRune(table *unicode.RangeTable) []rune {
+	var runes []rune
+	for _, each := range table.R16 {
+		for value := rune(each.Lo); value <= rune(each.Hi); value += rune(each.Stride) {
+			runes = append(runes, value)
+		}
+	}
+	for _, each := range table.R32 {
+		for value := rune(each.Lo); value <= rune(each.Hi); value += rune(each.Stride) {
+			runes = append(runes, value)
+		}
+	}
+	return runes
 }

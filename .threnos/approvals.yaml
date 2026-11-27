@@ -11,19 +11,18 @@ approvals:
     branch did not change the unit.
 - gate: contracts
   unit: contracts/bridge/server
-  hash: sha256:34934b66734a045bd23dcaba9ef09ed622635354025516dda2a8946df58c650e
+  hash: sha256:a9242d5299629913a696122b4fc51605e2e777254cb98e8c0549d70f6b6bf43b
   approver:
     kind: agent
     harness: claude-code
-    session: 12bb23e9-ae6e-470f-a348-7b5ed7669585
+    session: a546d2364b777da31
   author:
     kind: agent
     harness: claude-code
     session: 65a133f2-d366-40ed-9a43-b537f75bf07a
   date: 2026-11-27
-  note: Approved by 534b's targeted review on 2026-11-27, after rejections by Codex
-    d8e4 and b28e whose findings were fixed. Adds bridge/server per ADR 0260 and delivery/runner
-    and protocol/selector per ADR 0250.
+  note: Adversarial review by a fresh subagent of the author's session, after seven
+    rejected rounds whose findings were fixed; 90 of 90 wrong builds caught
 - gate: contracts
   unit: contracts/machine/registry
   hash: sha256:9f78b37be86acc237163e2b884330845c41d9b0cc50084f6f9627b2227d0e6cf

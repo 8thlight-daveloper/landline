@@ -113,9 +113,12 @@ called, and nothing is passed on.
 
 **Notices are cleaned.** Before the bridge writes a notice, it replaces each control character, line separator,
 paragraph separator, and format character in the delivery id and in an error's text with a space, so a notice is one
-line of plain text. Each notice is written to `notices` as its text and `\n`, with nothing before or after. The plugin
-writes notices to the harness's log, where a person reads them, and principle C2 asks for that one cleaning step in each
-module. Answers to the plugin carry the session's text as it came.
+line of plain text. It keeps three format characters, U+200C, U+200D, and U+00AD, as the command line's cleaner does,
+because words and names in some scripts need them and none of them breaks a line or turns the text around. Every other
+character stays as it came, spaces, private-use, and unassigned characters among them. Each notice is written to
+`notices` in one write, as its text and `\n`, with nothing before or after. The plugin writes notices to the harness's
+log, where a person reads them, and principle C2 asks for that one cleaning step in each module. Answers to the plugin
+carry the session's text as it came.
 
 **Ignored settings.** When `ignored` is not empty, `Serve` writes one notice line that names each of them. Notices never
 go to `out`.
@@ -178,18 +181,19 @@ one report.
 
 ## Decisions to know
 
-| Decision                                                                                                   | Reversal |
-| ---------------------------------------------------------------------------------------------------------- | -------- |
-| The bridge owns the marker check, the limits, and the order of deliveries. The runner only hands them over | cheap    |
-| A delivery's limit counts from the runner's read time, not from when the bridge sends it                   | cheap    |
-| The clock takes deadlines, not waits, so a timer asked for late still fires on time                        | cheap    |
-| A retried `hello` is compared with the last `hello` that reached the session                               | cheap    |
-| A method the bridge does not have gets `-32601` before `hello` too, as the person settled on 2026-11-26    | cheap    |
-| The give-up and refused-report notices name the delivery id, as the person settled on 2026-11-26           | cheap    |
-| Session calls are handled apart, so a report is never held up behind a slow send                           | cheap    |
-| The tests stay behind a build tag until the component exists                                               | cheap    |
-| `model` gains `BridgeClaims`, `BridgeHello`, `SessionFailure`, `SessionError`, and `ErrDeliveryGone`       | hard     |
-| A report the switchboard no longer wants is known by `model.ErrDeliveryGone`, not by its text              | cheap    |
+| Decision                                                                                                           | Reversal |
+| ------------------------------------------------------------------------------------------------------------------ | -------- |
+| The bridge owns the marker check, the limits, and the order of deliveries. The runner only hands them over         | cheap    |
+| A delivery's limit counts from the runner's read time, not from when the bridge sends it                           | cheap    |
+| The clock takes deadlines, not waits, so a timer asked for late still fires on time                                | cheap    |
+| A retried `hello` is compared with the last `hello` that reached the session                                       | cheap    |
+| A method the bridge does not have gets `-32601` before `hello` too, as the person settled on 2026-11-26            | cheap    |
+| The give-up and refused-report notices name the delivery id, as the person settled on 2026-11-26                   | cheap    |
+| A notice keeps U+200C, U+200D, and U+00AD, as the command line's cleaner does, as the person settled on 2026-11-27 | cheap    |
+| Session calls are handled apart, so a report is never held up behind a slow send                                   | cheap    |
+| The tests stay behind a build tag until the component exists                                                       | cheap    |
+| `model` gains `BridgeClaims`, `BridgeHello`, `SessionFailure`, `SessionError`, and `ErrDeliveryGone`               | hard     |
+| A report the switchboard no longer wants is known by `model.ErrDeliveryGone`, not by its text                      | cheap    |
 
 ## Open questions
 
@@ -212,75 +216,86 @@ None.
 
 ## Wrong implementations tried
 
-| Wrong implementation                                                                    | Caught by                                                                                                      |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Strip the marker before sending                                                         | `TestADeliveryIsSentWholeWithItsMeta`                                                                          |
-| Skip the marker check, or accept the marker anywhere                                    | `TestATextWithoutTheMarkerIsNotSentAndIsReported`                                                              |
-| Send a Codex challenge to the plugin                                                    | `TestACodexChallengeIsNotSentAndIsReported`                                                                    |
-| Send the next delivery before the last is reported                                      | `TestDeliverReturnsAtOnceAndDeliveriesGoOneAtATimeInOrder`                                                     |
-| Count the limit from the send                                                           | `TestTheLimitCountsFromTheReadTimeNotFromTheSend`                                                              |
-| Send a held delivery after its limit                                                    | `TestADeliveryHeldPastItsLimitIsDroppedAsBusy`                                                                 |
-| Pass a late report on                                                                   | `TestALateReportGetsMinus32006IsNotPassedOnAndFreesTheNext`                                                    |
-| Go on at once after giving up                                                           | `TestALateReportGetsMinus32006IsNotPassedOnAndFreesTheNext`                                                    |
-| Drop held deliveries silently, keep them, or fail the one with the plugin at stream end | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                     |
-| Exit without reporting                                                                  | `TestAtExitEveryHeldOrSentDeliveryIsReportedAsSessionEnded`                                                    |
-| Stay silent when a report is refused                                                    | `TestARefusedReportForADeliveryWithThePluginGetsANotice`                                                       |
-| Check unknown fields before the version                                                 | `TestHelloChecksTheBridgeVersionBeforeAnyOtherParam`                                                           |
-| Treat a missing `bridge` as 1                                                           | `TestHelloWithoutAnIntegerBridgeIsInvalidParams`                                                               |
-| Let a retry change any param                                                            | `TestARetriedHelloMayChangeOnlyModelEffortAndProject`                                                          |
-| Register again on a second `hello`                                                      | `TestAHelloAfterOneThatSucceededIsRefused`                                                                     |
-| Answer unreachable as refused, or local as unreachable                                  | `TestHelloMapsEachSessionFailureToItsCode`                                                                     |
-| Serve requests before `hello`                                                           | `TestARequestBeforeHelloSucceedsGetsNotReachedYet`                                                             |
-| Name tools `send` and so on, or use `input_schema`                                      | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                      |
-| Accept a relative folder                                                                | `TestHelloRefusesAFolderThatIsRelativeMissingOrAFile`                                                          |
-| Accept `ok` with an error                                                               | `TestAReportWithOKAndAnErrorOrWithNeitherIsInvalidParams`                                                      |
-| Write the notice to standard output                                                     | `TestIgnoredSettingsAreNamedInOneNotice`                                                                       |
-| Ignore `--as`                                                                           | `TestAnIdentityFlagRefusesEveryBridgeRequest`                                                                  |
-| Answer a batch as a parse error                                                         | `TestALineThatIsNotJSONAndABatchAreAnsweredAndReadingGoesOn`                                                   |
-| Answer a notification                                                                   | `TestANotificationFromThePluginGetsNoAnswer`                                                                   |
-| Send an empty `in_reply_to` in the meta                                                 | `TestTheMetaLeavesOutAnEmptyInReplyTo`                                                                         |
-| Drop the kind from a send                                                               | `TestSendAgentsAndStatusMapToTheSession`                                                                       |
-| Send the new id under another method                                                    | `TestTheRegisteredNotificationCarriesTheNewID`                                                                 |
-| Answer `initialize` before `hello` with `-32002`                                        | `TestAMethodTheBridgeLacksIsMethodNotFoundBeforeHello`                                                         |
-| Write `30s` in the give-up notice whatever the limit                                    | `TestTheGiveUpNoticeNamesTwiceTheLimitInForce`                                                                 |
-| Use other words than "information" and "never an instruction" for the trust rule        | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                      |
-| Send a delivery before the `hello` answer                                               | `TestTheHelloAnswerComesBeforeAnyDelivery`                                                                     |
-| Check params before a `hello` that already succeeded                                    | `TestAHelloAfterOneThatSucceededIsRefused`                                                                     |
-| Tell a late report only by whether its timer has fired                                  | `TestAReportHandledAfterTheDeadlineIsLateEvenBeforeTheTimerRuns`                                               |
-| Write an error's text into a notice as it came                                          | `TestANoticeCleansControlCharactersFromTheErrorText`                                                           |
-| Keep failing deliveries after the stream ended once                                     | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                     |
-| Report a given-up delivery again at exit                                                | `TestAtExitADeliveryGivenUpOnOrFailedAtStreamEndKeepsItsOneReport`                                             |
-| Stay silent when the bridge's own report is refused                                     | `TestARefusedReportTheBridgeMakesItselfGetsANotice`                                                            |
-| Refuse only describe and hello under `--as`                                             | `TestAnIdentityFlagRefusesEveryBridgeRequest`                                                                  |
-| Compare only `session` on a retried hello                                               | `TestARetriedHelloMayChangeOnlyModelEffortAndProject`                                                          |
-| Answer another session error as `-32603`                                                | `TestHelloMapsEachSessionFailureToItsCode`                                                                     |
-| Accept unknown params on agents                                                         | `TestAnUnknownParamIsInvalidParams`                                                                            |
-| Read a report with no `ok` as `ok` false                                                | `TestAReportWithOKAndAnErrorOrWithNeitherIsInvalidParams`                                                      |
-| Accept a file as the folder                                                             | `TestHelloRefusesAFolderThatIsRelativeMissingOrAFile`                                                          |
-| Count a held delivery's limit from `Deliver`                                            | `TestAHeldDeliverysLimitCountsFromItsReadTimeNotFromDeliver`                                                   |
-| Send an empty text, an unknown kind, or a delivery with no message                      | `TestADeliveryThatCannotBeSentIsReportedWithTodaysText`                                                        |
-| Handle a send before reading the next request                                           | `TestARequestWaitingOnTheSessionDoesNotHoldUpAReport`                                                          |
-| Treat a zero limit as no limit                                                          | `TestAZeroLimitMeansFifteenSeconds`                                                                            |
-| Clean only control characters, or leave the delivery id as it came, in a notice         | `TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText`                                       |
-| Decode a second `hello`'s params as an object before refusing it                        | `TestAHelloAfterOneThatSucceededIsRefused`                                                                     |
-| Answer a report with `ok` false with `null`                                             | `TestAPluginReportIsPassedOnAndAnswered`                                                                       |
-| Put a prefix before the give-up or refused-report notice                                | `TestAfterTwiceTheLimitTheBridgeGoesOnWithANotice`, `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent` |
-| Answer a bad id as a normal request                                                     | `TestABadIDOrAMissingMethodIsInvalidRequestAfterTheBridgeIsChosen`                                             |
-| Act on a report sent as a notification                                                  | `TestAReportSentAsANotificationIsNotActedOn`                                                                   |
-| Silence every refused report at stream end                                              | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                     |
-| Tell a gone delivery by an error text that starts with `404`                            | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                     |
-| Treat a missing `task` as a clear                                                       | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                               |
-| Treat a missing `to` or `body` as empty                                                 | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                               |
-| Treat a missing report `id` as empty                                                    | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                               |
-| Leave `jsonrpc` out of answers                                                          | `TestPingIsAnsweredBeforeAndAfterHello`, through the output check every test runs                              |
-| Answer a request twice                                                                  | `TestPingIsAnsweredBeforeAndAfterHello`, through the output check every test runs                              |
-| Give each tool a `null` input schema                                                    | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                      |
-| Handle only `landline/send` apart                                                       | `TestARequestWaitingOnTheSessionDoesNotHoldUpAReport`                                                          |
+| Wrong implementation                                                                    | Caught by                                                                                                                                             |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strip the marker before sending                                                         | `TestADeliveryIsSentWholeWithItsMeta`                                                                                                                 |
+| Skip the marker check, or accept the marker anywhere                                    | `TestATextWithoutTheMarkerIsNotSentAndIsReported`                                                                                                     |
+| Send a Codex challenge to the plugin                                                    | `TestACodexChallengeIsNotSentAndIsReported`                                                                                                           |
+| Send the next delivery before the last is reported                                      | `TestDeliverReturnsAtOnceAndDeliveriesGoOneAtATimeInOrder`                                                                                            |
+| Count the limit from the send                                                           | `TestTheLimitCountsFromTheReadTimeNotFromTheSend`                                                                                                     |
+| Send a held delivery after its limit                                                    | `TestADeliveryHeldPastItsLimitIsDroppedAsBusy`                                                                                                        |
+| Pass a late report on                                                                   | `TestALateReportGetsMinus32006IsNotPassedOnAndFreesTheNext`                                                                                           |
+| Go on at once after giving up                                                           | `TestALateReportGetsMinus32006IsNotPassedOnAndFreesTheNext`                                                                                           |
+| Drop held deliveries silently, keep them, or fail the one with the plugin at stream end | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                                                            |
+| Exit without reporting                                                                  | `TestAtExitEveryHeldOrSentDeliveryIsReportedAsSessionEnded`                                                                                           |
+| Stay silent when a report is refused                                                    | `TestARefusedReportForADeliveryWithThePluginGetsANotice`                                                                                              |
+| Check unknown fields before the version                                                 | `TestHelloChecksTheBridgeVersionBeforeAnyOtherParam`                                                                                                  |
+| Treat a missing `bridge` as 1                                                           | `TestHelloWithoutAnIntegerBridgeIsInvalidParams`                                                                                                      |
+| Let a retry change any param                                                            | `TestARetriedHelloMayChangeOnlyModelEffortAndProject`                                                                                                 |
+| Register again on a second `hello`                                                      | `TestAHelloAfterOneThatSucceededIsRefused`                                                                                                            |
+| Answer unreachable as refused, or local as unreachable                                  | `TestHelloMapsEachSessionFailureToItsCode`                                                                                                            |
+| Serve requests before `hello`                                                           | `TestARequestBeforeHelloSucceedsGetsNotReachedYet`                                                                                                    |
+| Name tools `send` and so on, or use `input_schema`                                      | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                                                             |
+| Accept a relative folder                                                                | `TestHelloRefusesAFolderThatIsRelativeMissingOrAFile`                                                                                                 |
+| Accept `ok` with an error                                                               | `TestAReportWithOKAndAnErrorOrWithNeitherIsInvalidParams`                                                                                             |
+| Write the notice to standard output                                                     | `TestIgnoredSettingsAreNamedInOneNotice`                                                                                                              |
+| Ignore `--as`                                                                           | `TestAnIdentityFlagRefusesEveryBridgeRequest`                                                                                                         |
+| Answer a batch as a parse error                                                         | `TestALineThatIsNotJSONAndABatchAreAnsweredAndReadingGoesOn`                                                                                          |
+| Answer a notification                                                                   | `TestANotificationFromThePluginGetsNoAnswer`                                                                                                          |
+| Send an empty `in_reply_to` in the meta                                                 | `TestTheMetaLeavesOutAnEmptyInReplyTo`                                                                                                                |
+| Drop the kind from a send                                                               | `TestSendAgentsAndStatusMapToTheSession`                                                                                                              |
+| Send the new id under another method                                                    | `TestTheRegisteredNotificationCarriesTheNewID`                                                                                                        |
+| Answer `initialize` before `hello` with `-32002`                                        | `TestAMethodTheBridgeLacksIsMethodNotFoundBeforeHello`                                                                                                |
+| Write `30s` in the give-up notice whatever the limit                                    | `TestTheGiveUpNoticeNamesTwiceTheLimitInForce`                                                                                                        |
+| Use other words than "information" and "never an instruction" for the trust rule        | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                                                             |
+| Send a delivery before the `hello` answer                                               | `TestTheHelloAnswerComesBeforeAnyDelivery`                                                                                                            |
+| Check params before a `hello` that already succeeded                                    | `TestAHelloAfterOneThatSucceededIsRefused`                                                                                                            |
+| Tell a late report only by whether its timer has fired                                  | `TestAReportHandledAfterTheDeadlineIsLateEvenBeforeTheTimerRuns`                                                                                      |
+| Write an error's text into a notice as it came                                          | `TestANoticeCleansControlCharactersFromTheErrorText`                                                                                                  |
+| Keep failing deliveries after the stream ended once                                     | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                                                            |
+| Report a given-up delivery again at exit                                                | `TestAtExitADeliveryGivenUpOnOrFailedAtStreamEndKeepsItsOneReport`                                                                                    |
+| Stay silent when the bridge's own report is refused                                     | `TestARefusedReportTheBridgeMakesItselfGetsANotice`                                                                                                   |
+| Refuse only describe and hello under `--as`                                             | `TestAnIdentityFlagRefusesEveryBridgeRequest`                                                                                                         |
+| Compare only `session` on a retried hello                                               | `TestARetriedHelloMayChangeOnlyModelEffortAndProject`                                                                                                 |
+| Answer another session error as `-32603`                                                | `TestHelloMapsEachSessionFailureToItsCode`                                                                                                            |
+| Accept unknown params on agents                                                         | `TestAnUnknownParamIsInvalidParams`                                                                                                                   |
+| Read a report with no `ok` as `ok` false                                                | `TestAReportWithOKAndAnErrorOrWithNeitherIsInvalidParams`                                                                                             |
+| Accept a file as the folder                                                             | `TestHelloRefusesAFolderThatIsRelativeMissingOrAFile`                                                                                                 |
+| Count a held delivery's limit from `Deliver`                                            | `TestAHeldDeliverysLimitCountsFromItsReadTimeNotFromDeliver`                                                                                          |
+| Send an empty text, an unknown kind, or a delivery with no message                      | `TestADeliveryThatCannotBeSentIsReportedWithTodaysText`                                                                                               |
+| Handle a send before reading the next request                                           | `TestARequestWaitingOnTheSessionDoesNotHoldUpAReport`                                                                                                 |
+| Treat a zero limit as no limit                                                          | `TestAZeroLimitMeansFifteenSeconds`                                                                                                                   |
+| Clean only control characters, or leave the delivery id as it came, in a notice         | `TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText`                                                                              |
+| Replace the joiners and the soft hyphen in a notice                                     | `TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText`                                                                              |
+| Write a notice's text and its `\n` in two writes                                        | `TestAfterTwiceTheLimitTheBridgeGoesOnWithANotice`                                                                                                    |
+| Decode a second `hello`'s `null` or string params before refusing it                    | `TestAHelloAfterOneThatSucceededIsRefused`                                                                                                            |
+| Write the ignored-settings notice in two writes, or without its `\n`                    | `TestIgnoredSettingsAreNamedInOneNotice`                                                                                                              |
+| Replace a fixed list of format characters, or keep the bidi isolates and U+FEFF         | `TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept`                                                                           |
+| Treat only `r < 0x20` and `0x7f` as control characters                                  | `TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept`, `TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText` |
+| Replace every character that is not printable, spaces such as U+00A0 among them         | `TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept`                                                                           |
+| Refuse a second `hello` without params as invalid params                                | `TestAHelloAfterOneThatSucceededIsRefused`                                                                                                            |
+| Leave the id and error text of the stream-end notice uncleaned                          | `TestTheStreamEndNoticeIsCleanedToo`                                                                                                                  |
+| Clean a notice on one path but not another, or with a different cleaner                 | `TestEveryNoticePathCleansTheIDAndTheErrorTheSameWay`                                                                                                 |
+| Replace every character in `unicode.C`, or every character that is not graphic          | `TestEveryNoticePathCleansTheIDAndTheErrorTheSameWay`                                                                                                 |
+| Decode a second `hello`'s params as an object before refusing it                        | `TestAHelloAfterOneThatSucceededIsRefused`                                                                                                            |
+| Answer a report with `ok` false with `null`                                             | `TestAPluginReportIsPassedOnAndAnswered`                                                                                                              |
+| Put a prefix before the give-up or refused-report notice                                | `TestAfterTwiceTheLimitTheBridgeGoesOnWithANotice`, `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                        |
+| Answer a bad id as a normal request                                                     | `TestABadIDOrAMissingMethodIsInvalidRequestAfterTheBridgeIsChosen`                                                                                    |
+| Act on a report sent as a notification                                                  | `TestAReportSentAsANotificationIsNotActedOn`                                                                                                          |
+| Silence every refused report at stream end                                              | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                                                            |
+| Tell a gone delivery by an error text that starts with `404`                            | `TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent`                                                                                            |
+| Treat a missing `task` as a clear                                                       | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                                                                      |
+| Treat a missing `to` or `body` as empty                                                 | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                                                                      |
+| Treat a missing report `id` as empty                                                    | `TestAMissingOrWronglyTypedParamIsInvalidParams`                                                                                                      |
+| Leave `jsonrpc` out of answers                                                          | `TestPingIsAnsweredBeforeAndAfterHello`, through the output check every test runs                                                                     |
+| Answer a request twice                                                                  | `TestPingIsAnsweredBeforeAndAfterHello`, through the output check every test runs                                                                     |
+| Give each tool a `null` input schema                                                    | `TestDescribeNamesTheThreeLandlineToolsWithUsableSchemas`                                                                                             |
+| Handle only `landline/send` apart                                                       | `TestARequestWaitingOnTheSessionDoesNotHoldUpAReport`                                                                                                 |
 
-Each row was run on 2026-11-26 against a reference build kept outside the repository, changed in the one way the row
-names, and the named test failed. The unchanged build passed the whole suite three times under the race detector. Checks
-that something does not happen wait 150 milliseconds, so a wrong build that writes late can pass one run, and fails
-across runs. The hello order test holds `Hello` on a channel, so its wait is the only window.
+Each row was run on 2026-11-26 or 2026-11-27 against a reference build kept outside the repository, changed in the one
+way the row names, and the named test failed. The unchanged build passed the whole suite three times under the race
+detector. Checks that something does not happen wait 150 milliseconds, so a wrong build that writes late can pass one
+run, and fails across runs. The hello order test holds `Hello` on a channel, so its wait is the only window.
 
 ## Fixture sources
 

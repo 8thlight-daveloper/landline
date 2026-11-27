@@ -5,6 +5,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -325,6 +326,16 @@ func TestAHelloAfterOneThatSucceededIsRefused(t *testing.T) {
 			t.Fatalf("second hello %v: code %d", params, code)
 		}
 	}
+	if code := errorCode(t, r.call(9, "landline/hello", nil)); code != -32600 {
+		t.Fatalf("second hello without params: code %d", code)
+	}
+	for i, params := range []string{"null", `"pi"`} {
+		id := 10 + i
+		r.write(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"landline/hello","params":%s}`, id, params))
+		if code := errorCode(t, r.response(id)); code != -32600 {
+			t.Fatalf("second hello with params %s: code %d", params, code)
+		}
+	}
 	if len(r.session.hellos) != 1 {
 		t.Fatalf("the second hello reached the session")
 	}
@@ -597,10 +608,11 @@ func TestIgnoredSettingsAreNamedInOneNotice(t *testing.T) {
 	r := newRig(t, setup{ignored: []string{"--channel", "LANDLINE_PROJECT", "CLAUDE_EFFORT"}})
 	r.call(1, "ping", nil)
 	r.eventually("the notice", func() bool { return r.notices.String() != "" })
-	text := r.notices.String()
-	if strings.Count(strings.TrimRight(text, "\n"), "\n") != 0 {
-		t.Fatalf("more than one notice line: %q", text)
+	lines := r.noticeLines()
+	if len(lines) != 1 || strings.HasPrefix(lines[0], notOneLine) || strings.Contains(lines[0], "\r") {
+		t.Fatalf("want one notice written in one write, got %q", lines)
 	}
+	text := lines[0]
 	for _, name := range []string{"--channel", "LANDLINE_PROJECT", "CLAUDE_EFFORT"} {
 		if !strings.Contains(text, name) {
 			t.Fatalf("the notice does not name %s: %q", name, text)
