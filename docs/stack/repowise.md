@@ -24,15 +24,13 @@ Install the open-source package in an isolated tool environment using the projec
 From the project root:
 
 ```sh
-REPOWISE_EMBEDDER=mock REPOWISE_SKIP_EDITOR_SETUP=1 repowise init --yes --no-prose --embedder mock --no-editor-setup \
-  --no-hook --no-claude-md --no-agents --no-codex
+REPOWISE_EMBEDDER=mock repowise init --yes --no-prose --embedder mock --no-editor-setup --no-hook
 repowise decision llm --off
 ```
 
-The explicit `--no-prose` prevents model calls during initialization. Version 0.55.0 still wrote `.claude/CLAUDE.md`
-with only `--no-editor-setup`, so the command also skips the generated `CLAUDE.md`, `AGENTS.md`, and Codex files.
-Disabling editor setup and hooks keeps connection changes separate from indexing. Check the installed version against
-the [indexing reference](https://docs.repowise.dev/cli/indexing) before running these commands; preserve the no-spend
+The explicit `--no-prose` prevents model calls during initialization. Disabling editor setup and hooks keeps connection
+changes separate from indexing. Check the installed version against the
+[indexing reference](https://docs.repowise.dev/cli/indexing) before running these commands; preserve the no-spend
 behavior if flags change.
 
 Keep `embedder: mock` in `.repowise/config.yaml`, and set `REPOWISE_EMBEDDER=mock` for every Repowise process, including
@@ -56,11 +54,6 @@ entry to `mock`, and start it in this repository. Preserve the shared `AGENTS.md
 blanket agent setup that replaces instructions or changes global connections. The
 [agent configuration reference](https://docs.repowise.dev/cli/agents) describes host-specific formats. Reload the host
 and confirm its Repowise tools refer to the intended repository.
-
-This repository's `.mcp.json` (Claude Code) and `.codex/config.toml` (Codex) hold that connection. They run the same
-pinned version as `just context` through `uvx`, point at the checkout they start in, and turn on no hooks. Run
-`just context` first in each checkout, a worktree included, because each keeps its own `.repowise/` index. A
-regeneration builder works without this connection, as `.agents/rules/regenerative.md` says.
 
 ## Use during ordinary development
 
