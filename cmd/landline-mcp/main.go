@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/8thlight-daveloper/landline/internal/cli/command"
+	client "github.com/8thlight-daveloper/landline/internal/client/http"
 	mcp "github.com/8thlight-daveloper/landline/internal/mcp/server"
 	"github.com/8thlight-daveloper/landline/internal/wake/codex"
 )
@@ -24,6 +27,11 @@ const name = "landline-mcp"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
+}
+
+func switchboardForgot(err error) bool {
+	var refused *client.StatusError
+	return errors.As(err, &refused) && refused.Status == http.StatusNotFound
 }
 
 func gitRunner(dir string, args ...string) (string, error) {
@@ -63,7 +71,7 @@ func run(args []string) int {
 		*target = args[i+1]
 		i++
 	}
-	options := mcp.Options{Channel: channel, Waker: codex.New(), Notify: command.NotifyToStderr}
+	options := mcp.Options{Channel: channel, Waker: codex.New(), Notify: command.NotifyToStderr, Gone: switchboardForgot}
 	if as == "" {
 		as = os.Getenv("LANDLINE_AS")
 	}

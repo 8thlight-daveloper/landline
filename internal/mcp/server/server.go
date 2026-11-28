@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/8thlight-daveloper/landline/internal/delivery/runner"
 	"github.com/8thlight-daveloper/landline/internal/model"
 )
 
@@ -137,6 +138,7 @@ type Options struct {
 	Backoff    func(attempt int) time.Duration
 	Sleep      func(time.Duration)
 	Notify     func(string)
+	Gone       func(error) bool
 	ReadyDelay time.Duration
 	OnClient   func(name, version string)
 	OnReady    func()
@@ -191,7 +193,7 @@ func ServeWith(in io.Reader, out io.Writer, hub Hub, options Options) error {
 			if options.OnReady != nil {
 				options.OnReady()
 			}
-			deliveryLoop(ctx, out, hub, options, &state)
+			deliveryRunner(out, hub, options, &state).Run(ctx)
 		case <-ctx.Done():
 		}
 	}()
@@ -531,59 +533,32 @@ func channelNotification(m model.WireEnvelope, text string) map[string]any {
 	}
 }
 
-const (
-	noWayToReceive   = "this session has no way to receive messages"
-	maxBackoff       = 30 * time.Second
-	healthyStreamFor = 5 * time.Second
-	maxBackoffStep   = 5
-)
+const noWayToReceive = "this session has no way to receive messages"
 
-func defaultBackoff(attempt int) time.Duration {
-	return min(time.Duration(1<<attempt)*time.Second, maxBackoff)
-}
-
-func deliveryLoop(ctx context.Context, out io.Writer, hub Hub, options Options, state *session) {
-	sleep := options.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
-	backoff := options.Backoff
-	if backoff == nil {
-		backoff = defaultBackoff
-	}
+func deliveryRunner(out io.Writer, hub Hub, options Options, state *session) *runner.Runner {
 	notify := func(text string) {
 		if options.Notify != nil {
 			options.Notify(text)
 		}
 	}
-	failures := 0
-	for ctx.Err() == nil {
-		var delivered atomic.Bool
-		started := time.Now()
-		err := hub.Deliveries(ctx, func(delivery model.Delivery) {
-			delivered.Store(true)
-			deliver(out, hub, options, state, delivery, notify)
-		})
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			notify("landline: the delivery stream failed: " + err.Error())
-		}
-		if delivered.Load() || time.Since(started) >= healthyStreamFor {
-			failures = 0
-		}
-		sleep(backoff(failures))
-		failures = min(failures+1, maxBackoffStep)
-	}
+	return runner.New(runner.Options{
+		Switchboard: hub,
+		Handle: func(delivery model.Delivery, _ time.Time, report func(model.DeliveryReport) error) {
+			deliver(out, options, state, delivery, report, notify)
+		},
+		Gone:    options.Gone,
+		Backoff: options.Backoff,
+		Sleep:   options.Sleep,
+		Notify:  notify,
+	})
 }
 
-func deliver(out io.Writer, hub Hub, options Options, state *session, delivery model.Delivery, notify func(string)) {
-	report := model.DeliveryReport{OK: true}
+func deliver(out io.Writer, options Options, state *session, delivery model.Delivery, report func(model.DeliveryReport) error, notify func(string)) {
+	result := model.DeliveryReport{OK: true}
 	if err := attempt(out, options, state, delivery); err != nil {
-		report = model.DeliveryReport{Error: err.Error()}
+		result = model.DeliveryReport{Error: err.Error()}
 	}
-	if err := hub.Report(delivery.ID, report); err != nil {
+	if err := report(result); err != nil {
 		notify("landline: reporting delivery " + delivery.ID + " failed: " + err.Error())
 	}
 }
