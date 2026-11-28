@@ -119,5 +119,4 @@ links in `README.md`.
 | `menubar/` checks    | `just lint-menubar` and `just test-menubar`, run by `just check` on macOS and skipped elsewhere                                                                        |
 | Menu bar images      | `just menubar-icons` rewrites the PNGs in `menubar/internal/icon/` from `assets/jack.svg`                                                                              |
 | Build and install    | `just build` builds the binaries into `bin/`, and `just install` installs them. `landline-menubar` only on macOS                                                       |
-| Repository context   | `just context` builds or refreshes the local Repowise 0.55.0 index in `.repowise/` through `uvx`, with no model calls ([repowise.md](repowise.md))                     |
 | Nix build            | `nix build .#landline`, `.#landline-switchboard`, `.#landline-mcp`, or `.#default`, a bundle of all. `.#landline-menubar` and its place in `.#default` are Darwin only |

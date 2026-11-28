@@ -5,7 +5,6 @@ output/
 .idea/
 .claude/worktrees/
 .worktrees/
-/.repowise/
 .claude/settings.local.json
 mutation-report.json
 bin/

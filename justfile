@@ -121,20 +121,6 @@ test-tui:
 test-menubar:
     @if [ "$(uname -s)" = Darwin ]; then cd menubar && go test -race -count=1 ./...; else echo "skipping menubar: macOS only"; fi
 
-repowise := "uvx repowise@0.55.0"
-
-# Build the local Repowise index in .repowise/, or refresh it when it exists. No model calls (docs/stack/repowise.md).
-context:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export REPOWISE_EMBEDDER=mock
-    if [ -d .repowise ]; then
-        {{ repowise }} update --index-only --no-agents
-    else
-        {{ repowise }} init --yes --no-prose --embedder mock --no-editor-setup --no-hook
-        {{ repowise }} decision llm --off
-    fi
-
 # Make the menu bar and agent state PNGs in menubar/internal/icon (the jack from assets/jack.svg).
 menubar-icons:
     cd menubar && go run ./tools/icons ../assets/jack.svg internal/icon

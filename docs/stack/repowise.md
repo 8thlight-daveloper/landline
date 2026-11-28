@@ -75,11 +75,8 @@ Before relying on indexed facts, compare the served revision and worktree with t
 structural context when needed:
 
 ```sh
-REPOWISE_EMBEDDER=mock repowise update --index-only --no-agents
+REPOWISE_EMBEDDER=mock repowise update --index-only --working-tree --no-agents
 ```
-
-`just context` runs this refresh, or the setup commands above when `.repowise/` does not exist yet. It pins the version
-and runs it through `uvx`, which the dev shell provides.
 
 This refresh skips documentation regeneration. Existing wiki summaries may remain stale; verify relevant facts against
 current files. If indexing or MCP is unavailable, report the limitation and use targeted search and reads. Do not add a
