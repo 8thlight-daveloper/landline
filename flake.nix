@@ -26,7 +26,7 @@
       outputs = threnos.lib.projectOutputs {
       src = self;
       recipes = [ "check" "mutate" "mutate-plan" "mutate-summary" "mutate-report" ];
-      devShell = pkgs: { packages = [ pkgs.go pkgs.gopls ]; env = { }; shellHook = "unset GOROOT"; };
+      devShell = pkgs: { packages = [ pkgs.go pkgs.gopls pkgs.uv ]; env = { }; shellHook = "unset GOROOT"; };
       packages = pkgs:
         let
           rootBinary = name: pkgs.buildGoModule {
