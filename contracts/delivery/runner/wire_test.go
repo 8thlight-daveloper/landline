@@ -1,5 +1,3 @@
-//go:build contract_delivery_runner
-
 package runner
 
 import impl "github.com/8thlight-daveloper/landline/internal/delivery/runner"
