@@ -1,0 +1,5 @@
+[mcp_servers.repowise]
+command = "uvx"
+args = ["repowise@0.55.0", "mcp", ".", "--transport", "stdio"]
+env = { REPOWISE_EMBEDDER = "mock" }
+startup_timeout_sec = 60

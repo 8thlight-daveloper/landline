@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "repowise": {
+      "command": "uvx",
+      "args": ["repowise@0.55.0", "mcp", ".", "--transport", "stdio"],
+      "env": { "REPOWISE_EMBEDDER": "mock" }
+    }
+  }
+}

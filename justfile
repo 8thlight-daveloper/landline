@@ -127,11 +127,11 @@ repowise := "uvx repowise@0.55.0"
 context:
     #!/usr/bin/env bash
     set -euo pipefail
-    export REPOWISE_EMBEDDER=mock
+    export REPOWISE_EMBEDDER=mock REPOWISE_SKIP_EDITOR_SETUP=1
     if [ -d .repowise ]; then
         {{ repowise }} update --index-only --no-agents
     else
-        {{ repowise }} init --yes --no-prose --embedder mock --no-editor-setup --no-hook
+        {{ repowise }} init --yes --no-prose --embedder mock --no-editor-setup --no-hook --no-claude-md --no-agents --no-codex
         {{ repowise }} decision llm --off
     fi
 
