@@ -4,6 +4,7 @@ output/
 .DS_Store
 .idea/
 .claude/worktrees/
+.worktrees/
 .claude/settings.local.json
 mutation-report.json
 bin/

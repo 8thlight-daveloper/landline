@@ -29,6 +29,8 @@ The documents a person chooses. The shared rules and skills read them from here.
 - A decision record has no "Open questions" section. Settle each question before the record is written, as the next
   section says, and write the answer into the record's text. A question that cannot be settled yet waits in an issue or
   a conversation. An agent does not mark a record `approval: person`.
+- Put git worktrees in `.worktrees/<branch>` at the repository root, which `.gitignore` ignores. Never create a worktree
+  outside the repository folder.
 - `just check` runs `nix flake check`, which holds the records, drift, and recipes checks. A stale `affects` id or a
   missing approval fails there, before CI.
 

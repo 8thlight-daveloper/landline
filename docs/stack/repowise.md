@@ -38,7 +38,8 @@ the MCP server. Keep model-backed decision extraction disabled. Read accepted AD
 extraction finding every decision. Do not configure API keys or model providers for this setup.
 
 Keep the generated `.repowise/` index and local configuration out of version control. Add `/.repowise/` to `.gitignore`.
-Maintain intended behavior and architecture rules in the project's existing documents and `architecture.yaml`.
+Repowise follows `.gitignore`, so it does not index the worktrees in `.worktrees/`. Maintain intended behavior and
+architecture rules in the project's existing documents and `architecture.yaml`.
 
 ## Connect the agent
 
