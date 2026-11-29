@@ -12,6 +12,9 @@ const processGoneCode = 0;
 const firstRetryDelayMs = 1000;
 const longestRetryDelayMs = 30000;
 const stopGraceMs = 5000;
+const takenBoundMs = 5000;
+const takenPollMs = 20;
+const notTakenError = "pi did not take the text; check its model and login";
 const removedVariables = [
   "LANDLINE_AS",
   "LANDLINE_PROJECT",
@@ -39,7 +42,9 @@ type Context = {
   model?: { id?: string };
   sessionManager: { getSessionId(): string };
   ui?: { notify(message: string, type?: "info" | "warning" | "error"): void };
+  hasPendingMessages?(): boolean;
 };
+type Watch = { text: string; started: boolean; queuedIn?: Context };
 export type Dependencies = {
   mcpPath: string;
   env: Record<string, string | undefined>;
@@ -47,6 +52,7 @@ export type Dependencies = {
   appendLog: (text: string) => void;
   wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   harnessVersion: () => Promise<string | undefined>;
+  takenBoundMs: number;
 };
 
 class BridgeError extends Error {
@@ -65,6 +71,7 @@ export function realDependencies(): Dependencies {
   const logPath = join(agentDirectory(process.env), "landline-mcp.log");
   return {
     mcpPath: landlineMcpPath,
+    takenBoundMs,
     env: process.env,
     spawn: (path, args, options) => nodeSpawn(path, args, options as never) as unknown as Child,
     appendLog: (text) => {
@@ -96,6 +103,16 @@ export function install(pi: ExtensionAPI, dependencies: Dependencies): void {
   const api = pi as any;
   let running: Running | undefined;
   let instructions = "";
+  const watches = new Set<Watch>();
+
+  async function tookText(watch: Watch): Promise<boolean> {
+    const deadline = Date.now() + dependencies.takenBoundMs;
+    for (;;) {
+      if (watch.started || watch.queuedIn?.hasPendingMessages?.()) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, takenPollMs));
+    }
+  }
 
   class Running {
     child: Child;
@@ -190,11 +207,15 @@ export function install(pi: ExtensionAPI, dependencies: Dependencies): void {
       let report: Json;
       if (this.stopped) report = { id: delivery.id, ok: false, error: "the session ended" };
       else {
+        const watch: Watch = { text: delivery.text, started: false };
+        watches.add(watch);
         try {
           await api.sendUserMessage(delivery.text, { deliverAs: "followUp" });
-          report = { id: delivery.id, ok: true };
+          report = (await tookText(watch)) ? { id: delivery.id, ok: true } : { id: delivery.id, ok: false, error: notTakenError };
         } catch (error) {
           report = { id: delivery.id, ok: false, error: error instanceof Error ? error.message : String(error) };
+        } finally {
+          watches.delete(watch);
         }
       }
       try {
@@ -276,7 +297,14 @@ export function install(pi: ExtensionAPI, dependencies: Dependencies): void {
     void session.hello(claims);
   });
 
-  pi.on("before_agent_start", async (event: { systemPrompt: string }) => {
+  pi.on("input", async (event: { text: string; source: string; streamingBehavior?: string }, ctx: Context) => {
+    if (event.source !== "extension" || event.streamingBehavior !== "followUp") return undefined;
+    for (const watch of watches) if (watch.text === event.text) watch.queuedIn = ctx;
+    return undefined;
+  });
+
+  pi.on("before_agent_start", async (event: { systemPrompt: string; messageType?: string; prompt?: string }) => {
+    if (event.messageType === "user") for (const watch of watches) if (watch.text === event.prompt) watch.started = true;
     if (!instructions) return undefined;
     return { systemPrompt: `${event.systemPrompt}\n\n${instructions}` };
   });

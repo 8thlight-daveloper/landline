@@ -108,6 +108,7 @@ type Setup = {
   handlers: Map<string, (...args: any[]) => any>;
   context: any;
   pi: any;
+  pending: { count: number };
   start: () => Promise<void>;
   stop: () => Promise<void>;
 };
@@ -120,15 +121,18 @@ function setup(overrides: Partial<Dependencies> = {}, fake = new FakeMcp()): Set
   const sent: Setup["sent"] = [];
   const registered: any[] = [];
   const handlers = new Map<string, (...args: any[]) => any>();
+  const pending = { count: 0 };
   const pi = {
     on: (event: string, handler: (...args: any[]) => any) => handlers.set(event, handler),
     registerTool: (definition: any) => registered.push(definition),
     sendUserMessage: async (text: string, options: unknown) => {
       sent.push({ text, options });
+      await idleRun(handlers, context, text);
     },
     getThinkingLevel: () => "high",
   };
   const context = {
+    hasPendingMessages: () => pending.count > 0,
     cwd: "/home/alpha/app",
     hasUI: true,
     model: { id: "example-model" },
@@ -147,6 +151,7 @@ function setup(overrides: Partial<Dependencies> = {}, fake = new FakeMcp()): Set
       waits.push(milliseconds);
     },
     harnessVersion: async () => "1.5.2",
+    takenBoundMs: 300,
     ...overrides,
   };
   install(pi as never, dependencies);
@@ -161,9 +166,20 @@ function setup(overrides: Partial<Dependencies> = {}, fake = new FakeMcp()): Set
     handlers,
     context,
     pi,
+    pending,
     start: () => handlers.get("session_start")!({ reason: "startup" }, context),
     stop: () => handlers.get("session_shutdown")!({ reason: "quit" }, context),
   };
+}
+
+async function idleRun(handlers: Map<string, (...args: any[]) => any>, context: any, text: string) {
+  await handlers.get("input")!({ type: "input", text, source: "extension" }, context);
+  await handlers.get("before_agent_start")!({ type: "before_agent_start", systemPrompt: "base", messageType: "user", prompt: text }, context);
+}
+
+async function queuedRun(rig: Setup, text: string, queue = true) {
+  await rig.handlers.get("input")!({ type: "input", text, source: "extension", streamingBehavior: "followUp" }, rig.context);
+  if (queue) rig.pending.count++;
 }
 
 async function until(condition: () => boolean, what: string) {
@@ -329,7 +345,10 @@ test("the report comes after pi took the text, and not before", async () => {
   rig.pi.sendUserMessage = (text: string, options: unknown) =>
     new Promise<void>((resolve) => {
       rig.sent.push({ text, options });
-      take = resolve;
+      take = () => {
+        resolve();
+        void idleRun(rig.handlers, rig.context, text);
+      };
     });
   await rig.start();
   rig.fake.deliver("d-1", `${marker}\none`);
@@ -338,6 +357,117 @@ test("the report comes after pi took the text, and not before", async () => {
   assert.deepEqual(rig.fake.reports(), []);
   take();
   await until(() => rig.fake.reports().length === 1, "the report");
+});
+
+test("a busy pi that queues the follow-up is reported ok", async () => {
+  const rig = setup();
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await queuedRun(rig, text);
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nwhile busy`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.deepEqual(rig.fake.reports(), [{ id: "d-1", ok: true }]);
+});
+
+test("an idle pi that starts no run is reported as not taken within the bound", async () => {
+  const rig = setup({ takenBoundMs: 100 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await rig.handlers.get("input")!({ type: "input", text, source: "extension" }, rig.context);
+  };
+  await rig.start();
+  const began = Date.now();
+  rig.fake.deliver("d-1", `${marker}\nno key`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.deepEqual(rig.fake.reports(), [{ id: "d-1", ok: false, error: "pi did not take the text; check its model and login" }]);
+  assert.ok(Date.now() - began >= 90, "reported before the bound");
+  assert.ok(Date.now() - began < 1000, "reported long after the bound");
+});
+
+test("another extension that marks the text handled leaves it not taken", async () => {
+  const rig = setup({ takenBoundMs: 100 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await queuedRun(rig, text, false);
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nswallowed`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.deepEqual(rig.fake.reports(), [{ id: "d-1", ok: false, error: "pi did not take the text; check its model and login" }]);
+});
+
+test("a run that starts for a different prompt does not count", async () => {
+  const rig = setup({ takenBoundMs: 100 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await rig.handlers.get("before_agent_start")!({ systemPrompt: "base", messageType: "user", prompt: "something the person typed" }, rig.context);
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nmine`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.equal(rig.fake.reports()[0].ok, false);
+});
+
+test("a run that starts for a message that is not a user message does not count", async () => {
+  const rig = setup({ takenBoundMs: 100 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await rig.handlers.get("before_agent_start")!({ systemPrompt: "base", messageType: "custom", prompt: text }, rig.context);
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nmine`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.equal(rig.fake.reports()[0].ok, false);
+});
+
+test("an input event that is not an extension follow-up does not count as queued", async () => {
+  for (const event of [
+    { source: "interactive", streamingBehavior: "followUp" },
+    { source: "extension", streamingBehavior: "steer" },
+    { source: "extension", streamingBehavior: undefined },
+  ]) {
+    const rig = setup({ takenBoundMs: 80 });
+    rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+      rig.sent.push({ text, options });
+      rig.pending.count++;
+      await rig.handlers.get("input")!({ type: "input", text, ...event }, rig.context);
+    };
+    await rig.start();
+    rig.fake.deliver("d-1", `${marker}\nmine`);
+    await until(() => rig.fake.reports().length === 1, "the report");
+    assert.equal(rig.fake.reports()[0].ok, false, JSON.stringify(event));
+    await rig.stop();
+  }
+});
+
+test("an input event for another text does not count as queued", async () => {
+  const rig = setup({ takenBoundMs: 80 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    await queuedRun(rig, "something else queued by the person");
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nmine`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.equal(rig.fake.reports()[0].ok, false);
+});
+
+test("a pi that takes the text late but inside the bound is reported ok", async () => {
+  const rig = setup({ takenBoundMs: 500 });
+  rig.pi.sendUserMessage = async (text: string, options: unknown) => {
+    rig.sent.push({ text, options });
+    setTimeout(() => void idleRun(rig.handlers, rig.context, text), 120);
+  };
+  await rig.start();
+  rig.fake.deliver("d-1", `${marker}\nslow`);
+  await until(() => rig.fake.reports().length === 1, "the report");
+  assert.deepEqual(rig.fake.reports(), [{ id: "d-1", ok: true }]);
+});
+
+test("the default bound is inside the bridge's 15 second limit", () => {
+  assert.equal(realDependencies().takenBoundMs, 5000);
 });
 
 test("a text pi refuses is reported as failed with pi's error", async () => {
@@ -466,11 +596,15 @@ process.stdin.on("end", () => { fs.writeFileSync(${JSON.stringify(ended)}, "ende
   chmodSync(script, 0o755);
   const sent: string[] = [];
   const handlers = new Map<string, (...args: any[]) => any>();
-  install(
-    { on: (event: string, handler: any) => handlers.set(event, handler), registerTool: () => {}, sendUserMessage: async (text: string) => void sent.push(text) } as never,
-    { ...realDependencies(), mcpPath: script, appendLog: () => {}, harnessVersion: async () => undefined },
-  );
   const context = { cwd: folder, hasUI: false, sessionManager: { getSessionId: () => "s-1" } };
+  install(
+    { on: (event: string, handler: any) => handlers.set(event, handler), registerTool: () => {}, sendUserMessage: async (text: string) => {
+        sent.push(text);
+        await handlers.get("before_agent_start")!({ systemPrompt: "base", messageType: "user", prompt: text }, context);
+      },
+    } as never,
+    { ...realDependencies(), mcpPath: script, takenBoundMs: 200, appendLog: () => {}, harnessVersion: async () => undefined },
+  );
   await handlers.get("session_start")!({}, context);
   await until(() => existsSync(join(folder, "reported")), "the real report");
   assert.deepEqual(sent, [`${marker}\nreal`]);
