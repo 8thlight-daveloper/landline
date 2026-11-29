@@ -89,19 +89,20 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:7bff5227cc3a4e458d570442d03ebe40cdabeea8e909de865a92aea2a2c8e886
+  hash: sha256:74ef670185bb7daa897b4747d1f2ddb6a2e1bdd37b8ea086cb5b880e4d39dbe4
   approver:
     kind: agent
     harness: claude-code
-    session: f7b5be6a-6352-43f1-b9d2-7248e552b1ac
+    session: d4e26b10-f8f2-4555-a54b-1cf86eaf4321
   author:
     kind: agent
     harness: claude-code
     session: 781bb773-f279-46f1-af55-190bdc277114
   date: 2026-11-29
-  note: Acceptance tests wait for the hub's stderr line before they assert on it,
-    because os/exec copies a child's stderr to the test asynchronously. Written by
-    a separate test author and reviewed by a fresh session.
+  note: Tests for ADR 0230, written by two separate test authors (switchboard refusal
+    lines and limiter; menu bar Open Log). Slice A approved by session d4e26b10-f8f2-4555-a54b-1cf86eaf4321
+    and slice B by session 72701b7f-c58c-45db-9f17-8d2ba9abb168, after three review
+    rounds each.
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7

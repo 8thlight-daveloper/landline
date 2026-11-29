@@ -270,6 +270,7 @@ func (f *fakeSwitchboard) count(method, path string) int {
 type switchboardItems struct {
 	first                string
 	start, stop, restart bool
+	logExists            bool
 	build                string
 }
 
@@ -303,16 +304,19 @@ func expectedMenu(icon string, head []string, sb switchboardItems, menubarLine s
 		lines = append(lines, menuSeparator)
 	}
 	lines = append(lines, "Switchboard")
-	lines = append(lines, indented(
-		sb.first+disabledMark,
+	items := []string{
+		sb.first + disabledMark,
 		menuSeparator,
 		enabledOrDisabled("Start", sb.start),
 		enabledOrDisabled("Stop", sb.stop),
 		enabledOrDisabled("Restart", sb.restart),
 		enabledOrDisabled("Rotate secret…", sb.restart),
-		menuSeparator,
-		sb.build+disabledMark,
-	)...)
+	}
+	if !strings.HasPrefix(sb.first, "Remote switchboard at ") {
+		items = append(items, enabledOrDisabled("Open Log", sb.logExists))
+	}
+	items = append(items, menuSeparator, sb.build+disabledMark)
+	lines = append(lines, indented(items...)...)
 	lines = append(lines, "Harnesses")
 	lines = append(lines, indented("Set up Claude Code", "Remove from Claude Code", "Set up Codex", "Remove from Codex")...)
 	lines = append(lines, menuSeparator, menubarLine+disabledMark, "About Landline", "Refresh", menuSeparator, "Quit")

@@ -41,6 +41,7 @@ Switchboard
   Stop
   Restart
   Rotate secret…
+  Open Log                             (only when the address is this machine's)
   ---
   <switchboard build line> (disabled)
 Harnesses
@@ -56,7 +57,7 @@ Refresh
 Quit
 ```
 
-`Start`, `Stop`, `Restart`, and `Rotate secret…` each end in ` (disabled)` when they are disabled.
+`Start`, `Stop`, `Restart`, `Rotate secret…`, and `Open Log` each end in ` (disabled)` when they are disabled.
 
 ## Agent rows
 
@@ -121,6 +122,14 @@ and port `8787` ([0190](../decisions/0190-one-toml-config-names-the-switchboard-
 this machine's when its host is `localhost`, a loopback IP such as `127.0.0.1`, `127.0.0.2`, or `[::1]`, or a name or IP
 that resolves to an address of one of the machine's network interfaces. A host that does not resolve is not this
 machine's. `landline` is looked for next to the app's own binary, then on the path.
+
+`Open Log` follows `Rotate secret…` and is in the menu only when the address is this machine's. A remote switchboard
+shows no `Open Log` line, because the log is on the other machine
+([0230](../decisions/0230-the-person-learns-why-a-signed-request-was-refused.md)). It is enabled when
+`$HOME/.local/share/landline/switchboard.out` exists and prints `Open Log (disabled)` when the file does not exist. It
+does not follow the `Start`, `Stop`, `Restart`, and `Rotate secret…` rules: a server action that runs, a stopped
+switchboard, and a notice on the first line leave it enabled. The text only checks the file and never creates or changes
+it.
 
 `Start` is enabled only when the first line is `Not running`. `Stop`, `Restart`, and `Rotate secret…` are enabled only
 when it is `Running at <address>`. In every other case all four are disabled.
@@ -206,6 +215,7 @@ Switchboard
   Stop
   Restart
   Rotate secret…
+  Open Log (disabled)
   ---
   Switchboard 0.2.0 (a1b2c3d) (disabled)
 Harnesses
@@ -232,6 +242,7 @@ Switchboard
   Stop
   Restart
   Rotate secret…
+  Open Log (disabled)
   ---
   Switchboard dev (disabled)
 Harnesses
@@ -260,6 +271,7 @@ Switchboard
   Stop (disabled)
   Restart (disabled)
   Rotate secret… (disabled)
+  Open Log (disabled)
   ---
   Switchboard (build unknown) (disabled)
 Harnesses
@@ -276,7 +288,7 @@ Quit
 ```
 
 A switchboard on another machine, which does not answer. `Start`, `Stop`, `Restart`, and `Rotate secret…` are disabled
-whatever the answer:
+whatever the answer, and `Open Log` is left out:
 
 ```text
 icon: jack dimmed
@@ -315,6 +327,7 @@ Switchboard
   Stop (disabled)
   Restart (disabled)
   Rotate secret… (disabled)
+  Open Log (disabled)
   ---
   Switchboard 0.2.0 (a1b2c3d) (disabled)
 Harnesses

@@ -3,7 +3,7 @@ category: ux
 status: accepted
 approval: person
 approver: {kind: person, name: dnawara}
-note: Drafted on 2026-11-23 from the person's choices of a notification, a switchboard log line, and an Open Log item. It adds a macOS notification and an unauthenticated path to a log file, and it waits for the person's approval. Revised on 2026-11-24, so that 0200 defines the reason field and a refusal persists after the retries of 0200, and so that a menu action that fails for no credential notifies.
+note: Drafted on 2026-11-23 from the person's choices of a notification, a switchboard log line, and an Open Log item. It adds a macOS notification and an unauthenticated path to a log file, and it waits for the person's approval. Revised on 2026-11-24, so that 0200 defines the reason field and a refusal persists after the retries of 0200, and so that a menu action that fails for no credential notifies. On 2026-11-29 the person settled the details under "Details settled when the tests were written" by taking the recommendation for each.
 affects: [switchboard/server, menubar/viewer]
 builds-on: ['0140', '0200']
 ---
@@ -164,6 +164,42 @@ never shows, logs, or writes the secret or the token. That holds: the notificati
 `switchboard.out` is written by the switchboard, not by the app. 0140 says the app does not notify on a connect or a
 disconnect, and that holds. This record adds one notification, for this machine's refused key. 0140 says the app starts
 nothing but `landline`. `Open Log` asks macOS to open a file and starts no process of the app's own.
+
+### Details settled when the tests were written
+
+These choices were open when the tests were written. The person chose them on 2026-11-29 by taking the recommendation
+for each, and each has one reading that changes nothing the record says above.
+
+- **The name on a refusal line** is the token that the existing `Authorization` header parser reads, which ends at a
+  comma or a space. The parser does not change, so no answer to a caller changes. A request with no readable name gets
+  `(no name)`. A readable name that breaks the name rule gets `(not a valid machine name)`, and a readable name that
+  passes the rule is written even when the time, nonce, or signature cannot be read. A quote or a percent escape is part
+  of the token and is not decoded, and when a field is repeated the parser keeps the last.
+- **A signed request refused for a reason outside the six writes no line.** A machine signature sent to a route that
+  takes only the secret, and a request whose body cannot be read, are such refusals. A machine revoked while its request
+  is in flight is the row `no active machine has that name`.
+- **The limiter's pair** is the name as the line would show it and the reason with its direction, which is `ahead` or
+  `behind` for the clock and none for the others. The number of seconds is not part of it. So two different invalid
+  names with one reason are one pair, and a clock refusal 30 seconds ahead and one 31 seconds ahead are one pair.
+- **The limiter is handed the refusal before the handler returns**, after the answer is written, so a caller that has
+  read the answer finds the limiter already holding the refusal. The line's time is the switchboard's clock in UTC,
+  truncated to the second, whatever the host's time zone. The limiter writes each line before the handler returns, and
+  the count line carries the end of the minute as its time.
+- **The switchboard's config names its output and its timer.** `Refusals` is the writer for refusal lines and count
+  lines, and the switchboard binary gives it standard error. `AfterFunc` is the timer the limiter arms, and defaults to
+  `time.AfterFunc`. The limiter arms it for the time from `Now` to the end of the minute.
+- **`Open Log` that fails opens no notification and shows no credential notice.** Opening a file does not need the
+  credential, so its failure is only the first line `Failed: could not open the switchboard log`, whatever the
+  credential's state.
+- **A clock answer counts as a clock refusal only with an integer difference.** An answer with the reason `clock` and no
+  integer `clock_difference` is a `refused` answer, as 0200 says for the clients.
+- **A problem is a reason at one address, and the number does not belong to it.** A clock difference that changes from
+  40 to 41, or from 40 to -40, is the same problem. A `refused` refusal, then a `clock` refusal, then a `refused`
+  refusal with no read or registration between them notifies twice, once for each of the first two. A refusal at another
+  address, or after a change of the credential, is a new problem, and a change of either starts the clock count again.
+- **The notification rule compares the reason, the address, and a digest of the credential,** and never reads the text
+  of the refusal's advice, by C1. The digest is of the credential the app reads, and the rule never holds the credential
+  itself.
 
 ## Consequences
 

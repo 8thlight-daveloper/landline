@@ -63,6 +63,7 @@ Switchboard
   Stop
   Restart
   Rotate secret…
+  Open Log (disabled)
   ---
   Switchboard 0.2.0 (a1b2c3d) (disabled)
 ` + tail
@@ -92,6 +93,7 @@ Switchboard
   Stop (disabled)
   Restart (disabled)
   Rotate secret… (disabled)
+  Open Log (disabled)
   ---
   Switchboard (build unknown) (disabled)
 ` + tail
