@@ -6,16 +6,14 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"regexp"
 	"sync"
 	"time"
 
+	machineregistry "github.com/8thlight-daveloper/landline/internal/machine/registry"
 	"github.com/8thlight-daveloper/landline/internal/model"
 )
 
 const maxRefusalLinesPerMinute = 10
-
-var refusalMachineName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type refusalReason struct {
 	text  string
@@ -64,7 +62,7 @@ func shownMachineName(sent string) string {
 	switch {
 	case sent == "":
 		return "(no name)"
-	case refusalMachineName.MatchString(sent):
+	case machineregistry.ValidMachineName(sent):
 		return sent
 	}
 	return "(not a valid machine name)"

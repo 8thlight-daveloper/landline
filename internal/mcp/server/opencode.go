@@ -20,7 +20,7 @@ const (
 	opencodeSessionMeta  = "ai.opencode/sessionID"
 	noOpencodeSession    = "this call names no opencode session"
 	identityFlagRefused  = "--as and LANDLINE_AS do not apply to opencode"
-	codexRefusedPrefix   = "it cannot run a Codex wake"
+	codexWakeRefusal     = "it cannot run a Codex wake"
 	codexRegisterRefused = "codex_thread and code do not apply to opencode"
 	ignoredNoticePrefix  = "landline-mcp ignores these settings under opencode: "
 )
@@ -231,7 +231,7 @@ func (m *opencodeMode) attempt(id string, delivery model.Delivery) error {
 	}
 	switch delivery.Kind {
 	case model.DeliveryChallenge:
-		return errors.New(codexRefusedPrefix)
+		return errors.New(codexWakeRefusal)
 	case model.DeliveryMessage:
 		if delivery.Message == nil {
 			return errors.New("the message delivery has no message")

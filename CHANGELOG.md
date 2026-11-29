@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A failed send names the recipient and says what fixes it
+  ([0280](docs/decisions/0280-a-failed-send-names-the-recipient-and-says-what-fixes-it.md)). The `409`, `502`, and `504`
+  texts of `POST /v1/send` start with the recipient's id, a wait prints as a duration such as `20s`, and each reason is
+  in the third person. Attach uses the caller's own id.
+- The switchboard writes why it refused a signed request, and the menu bar tells the refused Mac
+  ([0230](docs/decisions/0230-the-person-learns-why-a-signed-request-was-refused.md)). One line per refused request goes
+  to the switchboard's standard error, which `landline server up` sends to `switchboard.out`. At most 10 lines a minute
+  are written, then one line counts the rest. `Landline Menubar.app` shows a macOS notification once a refusal persists,
+  and the `Switchboard` submenu gains `Open Log`. The answer to the caller does not change.
+- Acceptance tests wait for the hub's output before they assert on it, and a test stops the processes it starts.
+
 ## 0.4.0
 
 - A machine joins with an invite code and a key that outlasts a secret rotation

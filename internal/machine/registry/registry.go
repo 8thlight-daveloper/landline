@@ -20,6 +20,8 @@ var dummyKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)).Public().(
 
 var machineName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
+func ValidMachineName(name string) bool { return machineName.MatchString(name) }
+
 type Registry struct{}
 
 func New() Registry { return Registry{} }
@@ -49,7 +51,7 @@ func activeIndex(state model.Machines, name string) int {
 
 func (Registry) Invite(state model.Machines, name string, random []byte, now time.Time, lifetime time.Duration) (model.Machines, string, error) {
 	state = cloneState(state)
-	if !machineName.MatchString(name) {
+	if !ValidMachineName(name) {
 		return state, "", model.ErrBadMachineName
 	}
 	var characters [8]byte
