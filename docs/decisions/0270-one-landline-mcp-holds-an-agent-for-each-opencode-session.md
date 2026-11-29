@@ -7,6 +7,7 @@ author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b53
 affects: [mcp/server, cli/command, wake/opencode]
 builds-on: ['0020', '0070', '0110', '0210', '0250', '0260']
 partly-supersedes: ['0250', '0260']
+partly-superseded-by: ['0280']
 note: Drafted on 2026-11-24 after hand tests of opencode 2.2.6, and the person chose to deliver to opencode sessions that no TUI shows, to print the removal step instead of editing opencode's config, to install the skill, and to offer every agent level of 0210 under opencode.
 ---
 

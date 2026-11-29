@@ -7,7 +7,7 @@ author: {kind: agent, harness: claude-code, session: 65a133f2-d366-40ed-9a43-b53
 affects: [mcp/server, cli/command, bridge/server, protocol/selector]
 builds-on: ['0020', '0070', '0100', '0110', '0200', '0210', '0250']
 partly-supersedes: ['0110']
-partly-superseded-by: ['0270']
+partly-superseded-by: ['0270', '0280']
 note: Drafted on 2026-11-24, with the exact messages in docs/reference/bridge-protocol.md. On 2026-11-26 the person settled three gaps the bridge contract found, -32601 for a method the bridge does not have even before hello, a give-up notice that names the delivery and the real wait, and the text of the notice for a refused report.
 ---
 
