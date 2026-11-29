@@ -55,9 +55,7 @@ func TestAFailureReportedForARecipientAnswers502WithTheRecipientIDBeforeTheReaso
 		t.Fatalf("got %d %s, want %q", got.status, got.body, want)
 	}
 	eventually(t, "the log result", func() bool { return logResults(w.logText())["this one fails"] == want })
-	if !strings.Contains(w.hubErr.String(), want) {
-		t.Fatalf("the switchboard did not print the failure:\n%s", w.hubErr.String())
-	}
+	w.hubPrinted("the failure", want)
 }
 
 func TestAnEmptyReasonInAFailureReportBecomesItGaveNoReasonSoTheTextNeverEndsInAColon(t *testing.T) {
@@ -118,9 +116,7 @@ func TestAWaitThatEndsAnswers504NamingTheRecipientAndTheWaitAsAGoDurationAndTheL
 				t.Fatalf("got %d %s, want %q", status, body, want)
 			}
 			eventually(t, "the log result", func() bool { return logResults(w.logText())["nobody reports this"] == want })
-			if !strings.Contains(w.hubErr.String(), want) {
-				t.Fatalf("the switchboard did not print the failure:\n%s", w.hubErr.String())
-			}
+			w.hubPrinted("the failure", want)
 		})
 	}
 }
@@ -144,7 +140,7 @@ func TestASenderThatGivesUpFirstLeavesTheNoReportBeforeTheRequestEndedTextInTheL
 
 	want := "bravo sent no delivery report before the request ended. The message is in the log"
 	eventually(t, "the log result", func() bool { return logResults(w.logText())["the sender leaves"] == want })
-	eventually(t, "the switchboard notice", func() bool { return strings.Contains(w.hubErr.String(), want) })
+	w.hubPrinted("the notice", want)
 }
 
 func TestEachMCPClientWithNoWayToReceiveGetsItsOwnReasonBehindTheRecipientID(t *testing.T) {
@@ -188,9 +184,7 @@ func TestTheLogResultOfARefusedSendIsTheTextTheSenderSawForEachClient(t *testing
 		t.Fatalf("%d %s", status, body)
 	}
 	eventually(t, "the log result", func() bool { return logResults(w.logText())["to a codex session"] == want })
-	if !strings.Contains(w.hubErr.String(), want) {
-		t.Fatalf("the switchboard did not print the failure:\n%s", w.hubErr.String())
-	}
+	w.hubPrinted("the failure", want)
 }
 
 func TestTheStatusesOfARequestRefusedBeforeAnyDeliveryKeepTheirTexts(t *testing.T) {
@@ -240,9 +234,7 @@ func TestACodexChallengeThatFailsAnswersWithTheCallersOwnIDAndNeverSaysTheMessag
 	if got := w.logText(); strings.TrimSpace(got) != "" {
 		t.Errorf("a challenge reached the log: %q", got)
 	}
-	if !strings.Contains(w.hubErr.String(), "attach code for alpha could not be delivered: alpha could not take the challenge: codex queue: exit status 1") {
-		t.Errorf("the switchboard notice lacks the same text:\n%s", w.hubErr.String())
-	}
+	w.hubPrinted("the notice", "attach code for alpha could not be delivered: alpha could not take the challenge: codex queue: exit status 1")
 }
 
 func TestACodexChallengeWhoseCallerGivesUpFirstIsNoticedWithoutTheLogSentence(t *testing.T) {
@@ -262,9 +254,9 @@ func TestACodexChallengeWhoseCallerGivesUpFirstIsNoticedWithoutTheLogSentence(t 
 	}
 
 	want := "attach code for alpha could not be delivered: alpha sent no delivery report before the request ended"
-	eventually(t, "the switchboard notice", func() bool { return strings.Contains(w.hubErr.String(), want) })
-	if strings.Contains(w.hubErr.String(), "alpha sent no delivery report before the request ended"+logSentence) {
-		t.Errorf("the notice for a challenge says the message is in the log:\n%s", w.hubErr.String())
+	printed := w.hubPrinted("the notice", want)
+	if strings.Contains(printed, "alpha sent no delivery report before the request ended"+logSentence) {
+		t.Errorf("the notice for a challenge says the message is in the log:\n%s", printed)
 	}
 }
 

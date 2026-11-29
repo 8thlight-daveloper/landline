@@ -227,6 +227,21 @@ func eventually(t *testing.T, what string, condition func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+func (w *world) hubPrinted(what, want string) string {
+	w.t.Helper()
+	deadline := time.Now().Add(pollDeadline)
+	for {
+		printed := w.hubErr.String()
+		if strings.Contains(printed, want) {
+			return printed
+		}
+		if !time.Now().Before(deadline) {
+			w.t.Fatalf("%s was not printed:\n%s", what, printed)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func start(t *testing.T) *world { return startHub(t, build(t), t.TempDir(), "") }
 
 func startHub(t *testing.T, bin, config, addr string, extra ...string) *world {
@@ -930,9 +945,7 @@ func TestAPlainMCPRecipientCannotReceiveAndTheSenderIsToldWhy(t *testing.T) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 	p.expectNoNotification()
-	if !strings.Contains(w.hubErr.String(), couldNotTake("bravo", claudeNoChannel)) {
-		t.Fatalf("the hub did not print the failure:\n%s", w.hubErr.String())
-	}
+	w.hubPrinted("the failure", couldNotTake("bravo", claudeNoChannel))
 	if got := w.logText(); logEntries(got) != 2 {
 		t.Fatalf("log: %q", got)
 	}
@@ -1020,9 +1033,7 @@ func TestAFailedCodexQueueIsReportedToTheSenderAndPrintedAndTheMessageStaysInThe
 	if status != 502 || !strings.HasPrefix(unknownRecipientText(t, body), couldNotTake(agentID, "codex queue")) {
 		t.Fatalf("got %d %s", status, body)
 	}
-	if !strings.Contains(w.hubErr.String(), "failed") {
-		t.Fatalf("the failure was not printed:\n%s", w.hubErr.String())
-	}
+	w.hubPrinted("the failure", "failed")
 	if got := w.logText(); !strings.Contains(got, "    queue me\n") {
 		t.Fatalf("log: %q", got)
 	}
@@ -2001,10 +2012,7 @@ func TestTheHubNeverPrintsTheSecretATokenOrABody(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.sendHTTP("alpha", "ghost", "refused body")
-	printed := w.hubErr.String()
-	if !strings.Contains(printed, "refused by the session") {
-		t.Fatalf("the failed delivery was not printed:\n%s", printed)
-	}
+	printed := w.hubPrinted("the failed delivery", "refused by the session")
 	for _, secretText := range []string{secret, w.token("alpha"), w.token("bravo"), "a very private body", "refused body"} {
 		if strings.Contains(printed, secretText) {
 			t.Fatalf("the hub printed %q:\n%s", secretText, printed)
@@ -2026,10 +2034,7 @@ func TestAReportedFailureCannotForgeALineOnTheHubTerminal(t *testing.T) {
 	if err := <-reported; err != nil {
 		t.Fatal(err)
 	}
-	printed := w.hubErr.String()
-	if !strings.Contains(printed, "first") {
-		t.Fatalf("the failure was not printed:\n%s", printed)
-	}
+	printed := w.hubPrinted("the failure", "first")
 	for _, line := range strings.Split(printed, "\n") {
 		if strings.HasPrefix(line, "FORGED") {
 			t.Fatalf("a forged line reached the terminal:\n%s", printed)

@@ -57,6 +57,10 @@ Every process a test starts must name a path in the run folder on its command li
 shell script that has to block uses a shell builtin, such as `read _ < fifo` on a FIFO under `t.TempDir()`, rather than
 a `sleep` that runs as a child with no path.
 
+A test never asserts on a child's output right after a reply. The copy from the child to the test is asynchronous, so
+the child may have printed the line before the test can read it. The test waits for the line, and checks that a line is
+absent only after the wait for a line that proves the copy has caught up.
+
 A test that must wait for a wall-clock instant uses `sleeper.Until` from `testsupport/clock/sleeper` and never
 `time.Sleep(time.Until(...))`, because `Sleep` runs on the monotonic clock and can wake before the wall clock reaches
 the instant.
