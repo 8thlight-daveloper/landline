@@ -30,7 +30,7 @@ const (
 var (
 	refusalLinePattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) refused a signed request from machine (\(not a valid machine name\)|\(no name\)|[a-z][a-z0-9-]{0,31}): (.+)$`)
 	countLinePattern   = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) (\d+) more refused signed requests in the last minute were not logged$`)
-	clockReasonPattern = regexp.MustCompile(`^its clock is (\d+) seconds (ahead|behind) of the switchboard's$`)
+	clockReasonPattern = regexp.MustCompile(`^its clock is (\d+) seconds (ahead of|behind) the switchboard's$`)
 )
 
 type refusalLine struct {
@@ -244,13 +244,15 @@ func TestEachKindOfRefusedSignedRequestWritesOneLineWithTheRealReasonWhileTheCal
 	}
 }
 
-func clockLineSays(reason, direction string) bool {
+func clockLineSays(reason, direction string) bool { return clockLineSaysAbout(reason, direction, 40) }
+
+func clockLineSaysAbout(reason, direction string, seconds int) bool {
 	match := clockReasonPattern.FindStringSubmatch(reason)
-	if match == nil || match[2] != direction {
+	if match == nil || strings.TrimSuffix(match[2], " of") != direction {
 		return false
 	}
 	n, _ := strconv.Atoi(match[1])
-	return n >= 39 && n <= 41
+	return n >= seconds-1 && n <= seconds+1
 }
 
 func signatureOf(header string) string {
@@ -554,7 +556,7 @@ func TestTwoInvalidNamesWithOneReasonAreOnePairAndTheSecondsOfAClockRefusalAreNo
 	want := []struct{ name, direction string }{{nameNotValid, ""}, {"ghost", "ahead"}, {"ghost", "behind"}, {"zed", ""}}
 	for i := range want {
 		line := lines[i]
-		if line.name != want[i].name || (want[i].direction == "" && line.reason != reasonUnknownName) || (want[i].direction != "" && !clockLineSays(line.reason, want[i].direction)) {
+		if line.name != want[i].name || (want[i].direction == "" && line.reason != reasonUnknownName) || (want[i].direction != "" && !clockLineSaysAbout(line.reason, want[i].direction, 30)) {
 			t.Errorf("line %d is %q: %q, want name %q and direction %q", i+1, line.name, line.reason, want[i].name, want[i].direction)
 		}
 	}

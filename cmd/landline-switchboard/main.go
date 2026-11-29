@@ -129,6 +129,7 @@ func run(args []string) int {
 		KeepaliveInterval: timing.Keepalive, DeliveryTimeout: timing.DeliveryTimeout, Grace: timing.Grace,
 		InviteLifetime: timing.InviteLifetime, SignatureWindow: timing.SignatureWindow,
 		MachinesPath: machinesPath,
+		Refusals:     os.Stderr,
 		Notify:       command.NotifyToStderr,
 		Build:        server.BuildResponse{Version: version, Commit: commit, Date: date},
 	}, log)

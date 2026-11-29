@@ -63,6 +63,12 @@ func NewWith(address string, credential Credential) *Client {
 	return client
 }
 
+func (c *Client) CredentialDigest() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return Credential{Secret: c.secret, Machine: c.machine, Key: c.key}.Digest()
+}
+
 func (c *Client) RereadCredentialWith(reread func() (string, Credential, error)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -219,7 +225,7 @@ func (c *Client) registerOnce() (string, bool, error) {
 	switch {
 	case status == http.StatusUnauthorized && credential.Key != nil:
 		refusal := machineRefusalIn(raw)
-		return "", !refusal.clock, KeyRefusal{refusal.advice()}
+		return "", !refusal.clock, KeyRefusal{Text: refusal.advice(), Reason: refusal.reason(), ClockDifference: refusal.clockDifference}
 	case status == http.StatusUnauthorized:
 		return "", false, errors.New("the switchboard refused the switchboard secret")
 	case status != http.StatusOK:
@@ -245,7 +251,11 @@ func (e RedirectError) Error() string {
 	return "the switchboard at " + e.Address + " answered with a redirect, which Landline does not follow"
 }
 
-type KeyRefusal struct{ Text string }
+type KeyRefusal struct {
+	Text            string
+	Reason          string
+	ClockDifference int64
+}
 
 func (r KeyRefusal) Error() string { return r.Text }
 
@@ -269,6 +279,13 @@ func machineRefusalIn(raw []byte) machineRefusal {
 	}
 	refusal.clock = true
 	return refusal
+}
+
+func (r machineRefusal) reason() string {
+	if r.clock {
+		return "clock"
+	}
+	return "refused"
 }
 
 func (r machineRefusal) advice() string {

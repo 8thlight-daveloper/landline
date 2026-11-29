@@ -51,6 +51,8 @@ type Config struct {
 	SignatureWindow   time.Duration
 	MachinesPath      string
 	NewRandom         func([]byte)
+	Refusals          io.Writer
+	AfterFunc         func(time.Duration, func())
 }
 
 type Server struct {
@@ -59,6 +61,7 @@ type Server struct {
 	reg           registry.Registry
 	rt            router.Router
 	machines      machineregistry.Registry
+	refusals      *refusalLimiter
 	mu            sync.Mutex
 	state         model.Machines
 	started       time.Time
@@ -140,6 +143,7 @@ func New(cfg Config, store Store) (*Server, error) {
 		sent: map[string][]time.Time{},
 		seq:  store.LastSeq(),
 	}
+	s.refusals = newRefusalLimiter(cfg.Refusals, cfg.AfterFunc)
 	return s, nil
 }
 
@@ -273,10 +277,11 @@ func (s *Server) isSecretLocked(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(s.cfg.Secret)) == 1
 }
 
-func (s *Server) credentialStillValidLocked(machine verifiedMachine, w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) credentialStillValidLocked(machine verifiedMachine, w http.ResponseWriter, r *http.Request, revoked *bool) bool {
 	switch {
 	case machine.signed() && !s.stillActiveLocked(machine):
 		refuseMachine(w)
+		*revoked = true
 		return false
 	case !machine.signed() && !s.isSecretLocked(r):
 		fail(w, http.StatusUnauthorized, "missing or wrong switchboard secret")
@@ -398,9 +403,15 @@ func (s *Server) registerObserver(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "kind must be 1 to 64 bytes of plain text")
 		return
 	}
+	var revoked bool
+	defer func() {
+		if revoked {
+			s.logRefusal(r, machine.name, unknownNameRefusal)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.credentialStillValidLocked(machine, w, r) {
+	if !s.credentialStillValidLocked(machine, w, r, &revoked) {
 		return
 	}
 	now := requestTime(r)
@@ -462,9 +473,15 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "give either an id or a seed, and not both")
 		return
 	}
+	var revoked bool
+	defer func() {
+		if revoked {
+			s.logRefusal(r, machine.name, unknownNameRefusal)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.credentialStillValidLocked(machine, w, r) {
+	if !s.credentialStillValidLocked(machine, w, r, &revoked) {
 		return
 	}
 	now := requestTime(r)

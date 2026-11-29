@@ -13,7 +13,9 @@ import (
 	"github.com/8thlight-daveloper/landline/menubar/internal/buildinfo"
 	"github.com/8thlight-daveloper/landline/menubar/internal/clean"
 	"github.com/8thlight-daveloper/landline/menubar/internal/hubclient"
+	"github.com/8thlight-daveloper/landline/menubar/internal/log/opener"
 	"github.com/8thlight-daveloper/landline/menubar/internal/menu/session"
+	"github.com/8thlight-daveloper/landline/menubar/internal/notification/notifier"
 	"github.com/8thlight-daveloper/landline/menubar/internal/pacing"
 	"github.com/8thlight-daveloper/landline/menubar/internal/path/resolver"
 	"github.com/8thlight-daveloper/landline/menubar/internal/screen"
@@ -79,17 +81,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	loginPath := resolver.Login(os.Getenv("SHELL"), os.Getenv("PATH"), resolver.LoginTimeout)
 	find := func() (string, bool) { return resolver.Find("landline", self, loginPath) }
 	state := session.New(address, app)
+	logPath := session.LogPath(home)
 	if opts.text {
 		_, found := find()
-		state.Apply(session.Observe(client, found))
+		observed := session.Observe(client, found)
+		observed.LogExists = session.LogExists(logPath)
+		state.Apply(observed)
 		fmt.Fprint(stdout, state.Menu().Text())
 		return 0
 	}
 	if err != nil {
 		state.Notify(clean.Text(err.Error()))
 	}
+	state.SetNotifier(notifier.Center{})
 	about.UseAccessoryPolicy()
-	screen.Run(screen.Config{Source: client, Session: state, Interval: opts.interval, Find: find, Path: loginPath, App: app})
+	screen.Run(screen.Config{Source: client, Session: state, Interval: opts.interval, Find: find, Path: loginPath, App: app, Opener: opener.Console{}, LogPath: logPath})
 	return 0
 }
 

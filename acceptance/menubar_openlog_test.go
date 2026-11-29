@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	rotateThenOpenLogEnabled  = "\n  Rotate secret…\n  Open Log\n  ---\n"
-	rotateThenOpenLogDisabled = "\n  Rotate secret… (disabled)\n  Open Log (disabled)\n  ---\n"
-	rotateThenOpenLogAbsent   = "\n  Rotate secret… (disabled)\n  ---\n"
+	rotateThenOpenLogEnabled         = "\n  Rotate secret…\n  Open Log\n  ---\n"
+	rotateThenOpenLogDisabled        = "\n  Rotate secret… (disabled)\n  Open Log (disabled)\n  ---\n"
+	runningRotateThenOpenLogDisabled = "\n  Rotate secret…\n  Open Log (disabled)\n  ---\n"
+	rotateThenOpenLogAbsent          = "\n  Rotate secret… (disabled)\n  ---\n"
 )
 
 func writeSwitchboardLog(t *testing.T, rig menubarRig) {
@@ -34,7 +35,7 @@ func TestMenuTextShowsOpenLogDisabledForALocalSwitchboardWhenTheLogFileDoesNotEx
 		t.Errorf("stopped:\n%s\nwant:\n%s", got, want)
 	}
 	fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, 200, fakeBuild(menubarVersion, "", ""))
-	if got := newMenubarRig(t, flags, fake.url, landlineNextToBinary).menu(t); !strings.Contains(got, rotateThenOpenLogDisabled) {
+	if got := newMenubarRig(t, flags, fake.url, landlineNextToBinary).menu(t); !strings.Contains(got, runningRotateThenOpenLogDisabled) {
 		t.Errorf("running:\n%s", got)
 	}
 }

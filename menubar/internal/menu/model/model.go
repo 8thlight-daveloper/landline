@@ -16,6 +16,7 @@ const (
 	NoCredentialLine = "No switchboard credential"
 	unknownBuild     = "Switchboard (build unknown)"
 	differsSuffix    = " (differs from this app)"
+	OpenLogFailure   = "Failed: could not open the switchboard log"
 )
 
 type ActionKind int
@@ -27,6 +28,7 @@ const (
 	About
 	Refresh
 	Quit
+	OpenLog
 )
 
 type Action struct {
@@ -75,6 +77,7 @@ type Input struct {
 	Notice        string
 	Failure       string
 	NoCredential  bool
+	LogExists     bool
 }
 
 func Build(in Input) Menu {
@@ -140,16 +143,18 @@ func switchboardItems(in Input) []Item {
 	local := in.Local
 	start, stop, restart, rotate := serverActions()
 	canRun := local && in.LandlineFound && !in.Busy
-	return []Item{
+	items := []Item{
 		disabled(firstLine(in, local)),
 		separator(),
 		runItem("Start", start, canRun && !in.Reachable),
 		runItem("Stop", stop, canRun && in.Reachable),
 		runItem("Restart", restart, canRun && in.Reachable),
 		runItem("Rotate secret…", rotate, canRun && in.Reachable),
-		separator(),
-		disabled(buildLine(in)),
 	}
+	if local {
+		items = append(items, Item{Title: "Open Log", Disabled: !in.LogExists, Action: Action{Kind: OpenLog}})
+	}
+	return append(items, separator(), disabled(buildLine(in)))
 }
 
 const rotateQuestion = "Rotate the switchboard secret? Every agent must register again."

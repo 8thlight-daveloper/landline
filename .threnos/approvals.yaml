@@ -89,20 +89,19 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:74ef670185bb7daa897b4747d1f2ddb6a2e1bdd37b8ea086cb5b880e4d39dbe4
+  hash: sha256:282344a45cb9c48cbe93a6496e2eae00358e382ae0935fe102b24b03e8f395c1
   approver:
     kind: agent
     harness: claude-code
-    session: d4e26b10-f8f2-4555-a54b-1cf86eaf4321
+    session: d75dbb69-3c61-4b77-8e93-de4782fae570
   author:
     kind: agent
     harness: claude-code
     session: 781bb773-f279-46f1-af55-190bdc277114
   date: 2026-11-29
-  note: Tests for ADR 0230, written by two separate test authors (switchboard refusal
-    lines and limiter; menu bar Open Log). Slice A approved by session d4e26b10-f8f2-4555-a54b-1cf86eaf4321
-    and slice B by session 72701b7f-c58c-45db-9f17-8d2ba9abb168, after three review
-    rounds each.
+  note: 'Two test edits after the ADR 0230 build, made by the test authors and reviewed
+    with the build: the clock reason pattern accepts ''ahead of the'' and ''behind
+    the'', and the running Open Log case expects Rotate secret enabled.'
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7

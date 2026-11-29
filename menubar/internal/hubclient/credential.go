@@ -21,6 +21,15 @@ type Credential struct {
 	Key     ed25519.PrivateKey
 }
 
+func (c Credential) Digest() string {
+	hash := sha256.New()
+	for _, part := range [][]byte{[]byte("landline-credential-digest"), []byte(c.Secret), []byte(c.Machine), c.Key} {
+		fmt.Fprintf(hash, "%d:", len(part))
+		hash.Write(part)
+	}
+	return hex.EncodeToString(hash.Sum(nil)[:16])
+}
+
 func (c Credential) empty() bool { return c.Secret == "" && c.Key == nil }
 
 func signedHeader(machine string, key ed25519.PrivateKey, method, path string, body []byte, now time.Time) string {

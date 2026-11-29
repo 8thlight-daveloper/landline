@@ -51,7 +51,10 @@ The root module and `tui/` gain none of its dependencies. The flake builds it wi
 Its indirect dependencies, `github.com/godbus/dbus/v5` and `golang.org/x/sys`, are pinned in `menubar/go.sum`. The
 status item calls `SetTemplateIcon` with the 44 pixel image, because the library sizes every image to 16 points and
 offers no second resolution. The app sets the accessory activation policy through its own few lines of Objective-C, so
-it has no Dock icon and needs no app bundle. The same lines show the standard About panel.
+it has no Dock icon and needs no app bundle. The same lines show the standard About panel. Further lines of Objective-C
+and cgo ask macOS to show a notification and to open `switchboard.out` in Console. The cgo flags link the system
+frameworks `Cocoa`, `AppKit`, `Foundation`, and `UserNotifications`, and add no module dependency. Notifications need a
+bundle identifier, so only `Landline Menubar.app` shows them.
 
 ### Menu bar images
 

@@ -38,7 +38,10 @@ component. It reads the switchboard over HTTP with an observer token, including 
 table. It reads the old `config.json` when there is no `config.toml`. It reads `$HOME/.config/landline/machine.key` to
 sign a registration. It tests whether the host is this machine's, and runs
 `landline server up|down|restart|rotate-secret` and `landline setup claude|codex [--remove]` as child processes, and
-asks the login shell once for its `PATH`. It writes the menu bar, the About panel, and the clipboard, and no files.
+asks the login shell once for its `PATH`. It tests whether `$HOME/.local/share/landline/switchboard.out` is a file, and
+asks macOS to open it in Console for the `Open Log` item
+([0230](../decisions/0230-the-person-learns-why-a-signed-request-was-refused.md)). It writes the menu bar, the About
+panel, the clipboard, and macOS notifications, and no files.
 
 Two files hold the machine keys of
 [0200](../decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md).
@@ -55,6 +58,12 @@ saved. `mcp/server`, `delivery/runner`, and `protocol/selector` read no file. `b
 to check that a `hello` folder exists, and writes no file. `cmd/landline-mcp` signs through `cli/command`, which reads
 the key. `agent/viewer` and `menubar/viewer` read the key with their own copies of the reader. `client/http`,
 `machine/registry`, and `wake/opencode` read and write no file. `wake/opencode` runs `opencode api`.
+
+`switchboard/server` also writes to standard error, through `Config.Refusals`, one line for each signed request it
+refuses for one of the six reasons and one count line at the end of a minute with refusals not logged
+([0230](../decisions/0230-the-person-learns-why-a-signed-request-was-refused.md)). The switchboard binary gives it
+standard error, so the lines land in `switchboard.out`. It arms a timer through `Config.AfterFunc` for the count line,
+and reads and writes no file for it.
 
 `$HOME/.config/landline/config.toml` holds the switchboard's settings in a `[server]` table
 ([0220](../decisions/0220-the-switchboard-reads-its-settings-from-the-config-and-keeps-machines-json-in-the-data-directory.md)).

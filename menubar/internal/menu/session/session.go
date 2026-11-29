@@ -17,15 +17,21 @@ type Source interface {
 }
 
 type Observed struct {
-	Address       string
-	Reachable     bool
-	KeyRefusal    string
-	Failure       string
-	NoCredential  bool
-	Agents        []agentsview.Row
-	Switchboard   model.Switchboard
-	LandlineFound bool
+	Address         string
+	Reachable       bool
+	KeyRefusal      string
+	RefusalReason   string
+	ClockDifference int64
+	Credential      string
+	LogExists       bool
+	Failure         string
+	NoCredential    bool
+	Agents          []agentsview.Row
+	Switchboard     model.Switchboard
+	LandlineFound   bool
 }
+
+type credentialDigester interface{ CredentialDigest() string }
 
 func Observe(source Source, landlineFound bool) Observed {
 	observed := Observed{LandlineFound: landlineFound}
@@ -34,6 +40,10 @@ func Observe(source Source, landlineFound bool) Observed {
 	var refusal hubclient.KeyRefusal
 	if errors.As(err, &refusal) {
 		observed.KeyRefusal = refusal.Text
+		observed.RefusalReason, observed.ClockDifference = refusal.Reason, refusal.ClockDifference
+	}
+	if digester, ok := source.(credentialDigester); ok {
+		observed.Credential = digester.CredentialDigest()
 	}
 	observed.Failure = failureShownInTheStateLine(err)
 	observed.NoCredential = errors.Is(err, hubclient.ErrNoSecret)
@@ -67,6 +77,14 @@ type Session struct {
 	skip     bool
 	local    bool
 	isLocal  func(string) bool
+	notices  Notices
+	notifier Notifier
+}
+
+func (s *Session) SetNotifier(notifier Notifier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notifier = notifier
 }
 
 func New(address string, app buildinfo.Build) *Session {
@@ -82,7 +100,18 @@ func (s *Session) Apply(observed Observed) {
 	}
 	local := s.isLocal(address)
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	notifier, shown := s.applyLocked(observed, address, local)
+	s.mu.Unlock()
+	for _, notification := range shown {
+		if notifier != nil {
+			notifier.Show(notification)
+		}
+	}
+}
+
+func (s *Session) applyLocked(observed Observed, address string, local bool) (Notifier, []Notification) {
+	var shown []Notification
+	s.notices, shown = s.notices.Poll(observed)
 	s.address, s.observed, s.local = address, observed, local
 	switch {
 	case s.skip:
@@ -92,6 +121,7 @@ func (s *Session) Apply(observed Observed) {
 	case observed.Reachable:
 		s.notice = ""
 	}
+	return s.notifier, shown
 }
 
 func (s *Session) Notify(text string) {
@@ -114,11 +144,16 @@ func failureShownInTheStateLine(err error) string {
 
 func (s *Session) NotifyFailure(text string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.observed.NoCredential {
+	notifier := s.notifier
+	noCredential := s.observed.NoCredential
+	if noCredential {
 		text = model.NoCredentialLine
 	}
 	s.notice, s.skip = text, true
+	s.mu.Unlock()
+	if noCredential && notifier != nil {
+		notifier.Show(Notification{Title: notificationTitle, Body: hubclient.ErrNoSecret.Error()})
+	}
 }
 
 func (s *Session) Start() bool {
@@ -143,6 +178,6 @@ func (s *Session) Menu() model.Menu {
 	return model.Build(model.Input{
 		Address: s.address, Local: s.local, Reachable: s.observed.Reachable, Agents: s.observed.Agents,
 		Switchboard: s.observed.Switchboard, App: s.app, LandlineFound: s.observed.LandlineFound,
-		Busy: s.busy, Notice: s.notice, Failure: s.observed.Failure, NoCredential: s.observed.NoCredential,
+		Busy: s.busy, LogExists: s.observed.LogExists, Notice: s.notice, Failure: s.observed.Failure, NoCredential: s.observed.NoCredential,
 	})
 }

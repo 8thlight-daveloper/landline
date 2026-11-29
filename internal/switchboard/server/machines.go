@@ -252,6 +252,9 @@ func (s *Server) verifyMachine(w http.ResponseWriter, r *http.Request, header st
 	nonce, nonceErr := base64.StdEncoding.DecodeString(fields["nonce"])
 	if bodyErr != nil || timeErr != nil || signatureErr != nil || nonceErr != nil || len(nonce) != 16 || fields["name"] == "" {
 		refuseMachine(w)
+		if bodyErr == nil {
+			s.logRefusal(r, fields["name"], unreadableHeaderRefusal)
+		}
 		return verifiedMachine{}, false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -264,14 +267,17 @@ func (s *Server) verifyMachine(w http.ResponseWriter, r *http.Request, header st
 		verified = verifiedMachine{name: name, key: s.activeKeyLocked(name)}
 	}
 	s.mu.Unlock()
-	var skew *model.ClockSkewError
-	switch {
-	case err == nil:
+	if err == nil {
 		return verified, true
-	case errors.As(err, &skew):
+	}
+	var skew *model.ClockSkewError
+	if errors.As(err, &skew) {
 		refuseMachineClock(w, skew)
-	default:
+	} else {
 		refuseMachine(w)
+	}
+	if reason, known := reasonFor(err); known {
+		s.logRefusal(r, request.Name, reason)
 	}
 	return verifiedMachine{}, false
 }

@@ -25,6 +25,8 @@ type Config struct {
 	Find     func() (string, bool)
 	Path     string
 	App      buildinfo.Build
+	Opener   session.LogOpener
+	LogPath  string
 }
 
 type Screen struct {
@@ -59,7 +61,9 @@ func (s *Screen) loop() {
 
 func (s *Screen) poll() {
 	_, found := s.config.Find()
-	s.config.Session.Apply(session.Observe(s.config.Source, found))
+	observed := session.Observe(s.config.Source, found)
+	observed.LogExists = session.LogExists(s.config.LogPath)
+	s.config.Session.Apply(observed)
 	s.render()
 }
 
@@ -148,6 +152,8 @@ func (s *Screen) perform(action model.Action) {
 		go s.confirmAndRun(action)
 	case model.About:
 		about.Show(about.ContentFor(s.config.App))
+	case model.OpenLog:
+		go s.config.Session.OpenLog(s.config.Opener, s.config.LogPath)
 	case model.Refresh:
 		s.pollSoon()
 	case model.Quit:
