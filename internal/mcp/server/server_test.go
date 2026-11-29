@@ -685,7 +685,7 @@ func TestACodexSessionThatNeverFinishedTheProofIsNotWoken(t *testing.T) {
 	h.awaitReply()
 	close(gate)
 	got := waitReport(t, hub)
-	if got.report.OK || got.report.Error != "this session has no way to receive messages" || len(waker.wakes()) != 0 {
+	if got.report.OK || got.report.Error != "it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through" || len(waker.wakes()) != 0 {
 		t.Fatalf("report %+v wakes %v", got, waker.wakes())
 	}
 	h.stop()
@@ -698,7 +698,7 @@ func TestAMessageWithNoWayToReceiveReportsTheExactError(t *testing.T) {
 	h := start(t, hub, Options{Waker: waker, Sleep: func(time.Duration) {}})
 	h.becomeReady()
 	got := waitReport(t, hub)
-	if got.report.OK || got.report.Error != "this session has no way to receive messages" || len(waker.wakes()) != 0 {
+	if got.report.OK || got.report.Error != "it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through" || len(waker.wakes()) != 0 {
 		t.Fatalf("report %+v", got)
 	}
 	h.stop()
@@ -1232,4 +1232,35 @@ func TestTheRegisterLineShowsTheTaskTheProcessSetAndForgetsItWhenClearedOrReRegi
 	if strings.Contains(again.String(), "task: x.") == false {
 		t.Fatalf("a task set before the first register is lost: %s", again.String())
 	}
+}
+
+func TestTheReasonForNoWayToReceiveDependsOnTheClientName(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"claude-code":      "its Claude Code session was not started with the Landline channel. Its person can restart it with landline claude",
+		"codex-mcp-client": "it has not registered its Codex thread. It can call landline_register with codex_thread set to its CODEX_THREAD_ID, then again with the code it is sent",
+		"other":            "it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through",
+	}
+	for name, want := range cases {
+		hub := &fakeHub{reports: make(chan reportCall, 4), steps: []streamStep{deliverThen(nil, messageDelivery("m-1", model.WireEnvelope{From: "alpha", Text: marked("x")}))}}
+		h := start(t, hub, Options{Sleep: func(time.Duration) {}})
+		h.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":%q,"version":"1"}}}`, name))
+		h.awaitReply()
+		h.becomeReady()
+		if got := waitReport(t, hub); got.report.OK || got.report.Error != want {
+			t.Fatalf("%s: %+v", name, got.report)
+		}
+		h.stop()
+	}
+}
+
+func TestAnEmptyErrorFromAWakeAdapterIsReportedAsItGaveNoReason(t *testing.T) {
+	t.Parallel()
+	hub := &fakeHub{reports: make(chan reportCall, 4), steps: []streamStep{deliverThen(nil, model.Delivery{ID: "c-1", Kind: model.DeliveryChallenge, Text: "x", Target: "t"})}}
+	h := start(t, hub, Options{Waker: &fakeWaker{err: errors.New("")}, Sleep: func(time.Duration) {}})
+	h.becomeReady()
+	if got := waitReport(t, hub); got.report.OK || got.report.Error != "it gave no reason" {
+		t.Fatalf("%+v", got.report)
+	}
+	h.stop()
 }

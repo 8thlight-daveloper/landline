@@ -89,19 +89,19 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:5926e6071399c69e0ea4d594ae0f46d0694b399ac8ec2029c569e92c18b4f2e4
+  hash: sha256:433eaa5e0e7b972ae0baae7ba20b3fb483329b7c53bbf770c0531babf5e3afdd
   approver:
     kind: agent
     harness: claude-code
-    session: e4cec27a-c3ce-4e6e-abfa-a3e0453e2eb9
+    session: 530c74a9-f331-4e93-a7fb-6bb876192e54
   author:
     kind: agent
     harness: claude-code
     session: 781bb773-f279-46f1-af55-190bdc277114
   date: 2026-11-29
-  note: Tests for ADR 0280 written by a separate test author and reviewed by a fresh
-    session. The attach 409 for a hand-registered caller was tightened to the exact
-    no-version text after the review, as the reviewer suggested.
+  note: 'Reviewed the one-line fix to acceptance/bridge_test.go: the bridge -32003
+    message carries the client''s status suffix, so the test expects it. Made by the
+    coordinator after the builder reported the conflict, not by the builder.'
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7

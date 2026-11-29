@@ -20,7 +20,7 @@ const (
 	opencodeSessionMeta  = "ai.opencode/sessionID"
 	noOpencodeSession    = "this call names no opencode session"
 	identityFlagRefused  = "--as and LANDLINE_AS do not apply to opencode"
-	codexRefusedPrefix   = "this session cannot run a Codex wake"
+	codexRefusedPrefix   = "it cannot run a Codex wake"
 	codexRegisterRefused = "codex_thread and code do not apply to opencode"
 	ignoredNoticePrefix  = "landline-mcp ignores these settings under opencode: "
 )
@@ -214,7 +214,7 @@ func (m *opencodeMode) handler(id string, held *heldAgent) runner.Handler {
 		result := model.DeliveryReport{OK: true}
 		err := m.attempt(id, delivery)
 		if err != nil {
-			result = model.DeliveryReport{Error: err.Error()}
+			result = model.DeliveryReport{Error: reasonOf(err)}
 		}
 		if reportErr := report(result); reportErr != nil {
 			m.notify("landline: reporting delivery " + delivery.ID + " failed: " + reportErr.Error())
@@ -237,7 +237,7 @@ func (m *opencodeMode) attempt(id string, delivery model.Delivery) error {
 			return errors.New("the message delivery has no message")
 		}
 		if m.options.OpencodeWaker == nil {
-			return errors.New(noWayToReceive)
+			return errors.New("it has no way to reach its opencode session")
 		}
 		return m.options.OpencodeWaker.Wake(id, delivery.Text)
 	}

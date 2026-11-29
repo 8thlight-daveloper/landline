@@ -334,7 +334,7 @@ func TestTheCodexPathsAreRefusedUnderOpencode(t *testing.T) {
 	h.callText(4, sessionAlpha, "landline_agents", `{}`)
 	close(gate)
 	got := waitReport(t, hub)
-	if got.report.OK || got.report.Error != "this session cannot run a Codex wake" {
+	if got.report.OK || got.report.Error != "it cannot run a Codex wake" {
 		t.Fatalf("challenge report %+v", got)
 	}
 	if len(waker.wakes()) != 0 {
@@ -409,7 +409,7 @@ func TestAMessageWithNoOpencodeWakerFailsTheDelivery(t *testing.T) {
 	h.initialize("opencode")
 	h.callText(1, sessionAlpha, "landline_agents", `{}`)
 	close(gate)
-	if got := waitReport(t, hub); got.report.OK || got.report.Error != noWayToReceive {
+	if got := waitReport(t, hub); got.report.OK || got.report.Error != "it has no way to reach its opencode session" {
 		t.Fatalf("report %+v", got)
 	}
 	h.stop()

@@ -94,6 +94,7 @@ type toolResult struct {
 type session struct {
 	introduced  atomic.Bool
 	codexThread atomic.Pointer[string]
+	clientName  atomic.Pointer[string]
 	project     func() (project string, given bool)
 	currentID   func() string
 	mu          sync.Mutex
@@ -221,6 +222,7 @@ func ServeWith(in io.Reader, out io.Writer, hub Hub, options Options) error {
 			}
 			if method == "initialize" {
 				name, _ := clientOf(line)
+				state.clientName.Store(&name)
 				opencode.begin(name)
 			}
 			markSeen(method)
@@ -554,7 +556,26 @@ func channelNotification(m model.WireEnvelope, text string) map[string]any {
 	}
 }
 
-const noWayToReceive = "this session has no way to receive messages"
+func noWayToReceive(state *session) string {
+	var name string
+	if stored := state.clientName.Load(); stored != nil {
+		name = *stored
+	}
+	switch name {
+	case "claude-code":
+		return "its Claude Code session was not started with the Landline channel. Its person can restart it with landline claude"
+	case "codex-mcp-client":
+		return "it has not registered its Codex thread. It can call landline_register with codex_thread set to its CODEX_THREAD_ID, then again with the code it is sent"
+	}
+	return "it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through"
+}
+
+func reasonOf(err error) string {
+	if reason := err.Error(); reason != "" {
+		return reason
+	}
+	return "it gave no reason"
+}
 
 func deliveryRunner(out io.Writer, hub Hub, options Options, state *session) *runner.Runner {
 	notify := func(text string) {
@@ -577,7 +598,7 @@ func deliveryRunner(out io.Writer, hub Hub, options Options, state *session) *ru
 func deliver(out io.Writer, options Options, state *session, delivery model.Delivery, report func(model.DeliveryReport) error, notify func(string)) {
 	result := model.DeliveryReport{OK: true}
 	if err := attempt(out, options, state, delivery); err != nil {
-		result = model.DeliveryReport{Error: err.Error()}
+		result = model.DeliveryReport{Error: reasonOf(err)}
 	}
 	if err := report(result); err != nil {
 		notify("landline: reporting delivery " + delivery.ID + " failed: " + err.Error())
@@ -591,7 +612,7 @@ func attempt(out io.Writer, options Options, state *session, delivery model.Deli
 	switch delivery.Kind {
 	case model.DeliveryChallenge:
 		if options.Waker == nil {
-			return errors.New("this session cannot run a Codex wake")
+			return errors.New("it cannot run a Codex wake")
 		}
 		return options.Waker.Wake(delivery.Target, delivery.Text)
 	case model.DeliveryMessage:
@@ -604,7 +625,7 @@ func attempt(out io.Writer, options Options, state *session, delivery model.Deli
 		if thread := state.codexThread.Load(); thread != nil && options.Waker != nil {
 			return options.Waker.Wake(*thread, delivery.Text)
 		}
-		return errors.New(noWayToReceive)
+		return errors.New(noWayToReceive(state))
 	}
 	return errors.New("unknown delivery kind: " + string(delivery.Kind))
 }

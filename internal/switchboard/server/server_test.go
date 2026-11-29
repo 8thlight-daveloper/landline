@@ -482,7 +482,7 @@ func TestANotOkReportIs502WithTheReportedError(t *testing.T) {
 	delivery := stream.nextDelivery()
 	h.report(bravo, delivery.ID, false, "channel closed")
 	got := h.await(result)
-	if got.status != 502 || !strings.Contains(string(got.raw), `"error":"channel closed"`) {
+	if got.status != 502 || !strings.Contains(string(got.raw), `"error":"bravo could not take the message: channel closed"`) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 }
@@ -496,7 +496,7 @@ func TestNoReportInTimeIs504(t *testing.T) {
 	result := h.sendAsync(alpha, model.SendBody{To: "bravo", Body: "hi"})
 	delivery := stream.nextDelivery()
 	got := h.await(result)
-	if got.status != 504 || !strings.Contains(string(got.raw), `"error":"no delivery report"`) {
+	if got.status != 504 || !strings.Contains(string(got.raw), `"error":"bravo sent no delivery report within 50ms. The message is in the log"`) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	if status := h.report(bravo, delivery.ID, true, ""); status != 404 {
@@ -510,7 +510,7 @@ func TestASendToADisconnectedAgentIs409AndDeliversNothing(t *testing.T) {
 	alpha := h.register("alpha")
 	bravo := h.register("bravo")
 	status, raw := h.call("POST", "/v1/send", alpha, model.SendBody{To: "bravo", Body: "anyone there"})
-	if status != 409 || !strings.Contains(string(raw), `"error":"not connected"`) {
+	if status != 409 || !strings.Contains(string(raw), `"error":"bravo is not connected"`) {
 		t.Fatalf("%d %s", status, raw)
 	}
 	stream := h.openStream(bravo)
@@ -849,14 +849,14 @@ func TestASendToAnAgentWithNoLandlineVersionOnRecordSaysItMustBeRestarted(t *tes
 	h.registerVersioned("old", "")
 	h.registerVersioned("current", "0.2.0")
 	status, raw := h.call("POST", "/v1/send", sender, model.SendBody{To: "old", Body: "x"})
-	if status != 409 || !strings.Contains(string(raw), "not connected: no landline version is on record") || !strings.Contains(string(raw), "hand-registered id, which can send and cannot receive") || !strings.Contains(string(raw), "Restart its session if it is a landline session") {
+	if status != 409 || !strings.Contains(string(raw), "old is not connected: no landline version is on record") || !strings.Contains(string(raw), "hand-registered id, which can send and cannot receive") || !strings.Contains(string(raw), "Restart its session if it is a landline session") {
 		t.Fatalf("an unversioned agent: %d %s", status, raw)
 	}
 	status, raw = h.call("POST", "/v1/send", sender, model.SendBody{To: "current", Body: "x"})
-	if status != 409 || !strings.Contains(string(raw), `"error":"not connected"`) {
+	if status != 409 || !strings.Contains(string(raw), `"error":"current is not connected"`) {
 		t.Fatalf("a versioned agent must get the plain message: %d %s", status, raw)
 	}
-	if got := h.resultOf(1); !strings.HasPrefix(got, "not connected: no landline version") {
+	if got := h.resultOf(1); !strings.HasPrefix(got, "old is not connected: no landline version") {
 		t.Fatalf("the log result: %q", got)
 	}
 }
@@ -1273,7 +1273,7 @@ func TestAStreamThatClosesWhileADeliveryWaitsAnswers409AtOnce(t *testing.T) {
 	delivery := stream.nextDelivery()
 	stream.cancel()
 	got := h.await(result)
-	if got.status != 409 || !strings.Contains(string(got.raw), `"error":"not connected"`) {
+	if got.status != 409 || !strings.Contains(string(got.raw), `"error":"bravo is not connected"`) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	if status := h.report(bravo, delivery.ID, true, ""); status != 404 {
@@ -1378,7 +1378,7 @@ func TestAHostileReportedErrorIsCutAndFlattenedBeforeTheSenderTheNotifierAndTheA
 	check := func(label, text string) {
 		t.Helper()
 		text = strings.TrimSpace(text)
-		if len(text) > 256+60 || strings.ContainsAny(text, "\r\n") {
+		if len(text) > 256+130 || strings.ContainsAny(text, "\r\n") {
 			t.Fatalf("%s: %d bytes, newline kept: %q", label, len(text), text[:min(len(text), 200)])
 		}
 	}
@@ -1392,7 +1392,7 @@ func TestAHostileReportedErrorIsCutAndFlattenedBeforeTheSenderTheNotifierAndTheA
 	got := h.await(result)
 	var sent model.ErrorResponse
 	json.Unmarshal(got.raw, &sent)
-	if got.status != 502 || !strings.HasPrefix(sent.Error, "first line  [landline] fake notify line ") || len(sent.Error) > 256 || !utf8.ValidString(sent.Error) {
+	if got.status != 502 || !strings.HasPrefix(sent.Error, "bravo could not take the message: first line  [landline] fake notify line ") || len(sent.Error) > 256+len("bravo could not take the message: ") || !utf8.ValidString(sent.Error) {
 		t.Fatalf("%d %q", got.status, sent.Error)
 	}
 	for _, note := range h.notesCopy() {
@@ -1539,7 +1539,7 @@ func TestTheLogRecordsWhatBecameOfEachSend(t *testing.T) {
 	echo := h.register("echo")
 
 	h.call("POST", "/v1/send", alpha, model.SendBody{To: "bravo", Body: "offline"})
-	if got := h.resultOf(1); got != "not connected" {
+	if got := h.resultOf(1); got != "bravo is not connected" {
 		t.Fatalf("409: %q", got)
 	}
 
@@ -1558,7 +1558,7 @@ func TestTheLogRecordsWhatBecameOfEachSend(t *testing.T) {
 	if got := h.await(pending); got.status != 502 {
 		t.Fatalf("%d", got.status)
 	}
-	if got := h.resultOf(3); got != "line one line two" {
+	if got := h.resultOf(3); got != "charlie could not take the message: line one line two" {
 		t.Fatalf("502: %q", got)
 	}
 
@@ -1568,7 +1568,7 @@ func TestTheLogRecordsWhatBecameOfEachSend(t *testing.T) {
 	if got := h.await(pending); got.status != 504 {
 		t.Fatalf("%d", got.status)
 	}
-	if got := h.resultOf(4); got != "no delivery report" {
+	if got := h.resultOf(4); got != "delta sent no delivery report within 300ms. The message is in the log" {
 		t.Fatalf("504: %q", got)
 	}
 
@@ -1577,7 +1577,7 @@ func TestTheLogRecordsWhatBecameOfEachSend(t *testing.T) {
 	second := echoStream.nextDelivery()
 	h.report(echo, second.ID, true, "")
 	h.await(pending)
-	if h.resultOf(5) != "delivered" || h.resultOf(2) != "delivered" || h.resultOf(3) != "line one line two" {
+	if h.resultOf(5) != "delivered" || h.resultOf(2) != "delivered" || h.resultOf(3) != "charlie could not take the message: line one line two" {
 		t.Fatalf("results landed on the wrong messages: %+v", h.logged())
 	}
 }
@@ -2063,5 +2063,45 @@ func TestARedeemWhoseKeyIsNotCleanBase64Gets400AndKeepsTheInvite(t *testing.T) {
 	}
 	if status, raw := h.call("PATCH", "/v1/machines", "", map[string]string{"code": made.Code, "public_key": good}); status != 200 {
 		t.Fatalf("the invite was used up: %d %s", status, raw)
+	}
+}
+
+func TestAnEmptyReportedErrorBecomesItGaveNoReason(t *testing.T) {
+	t.Parallel()
+	h := start(t)
+	alpha := h.register("alpha")
+	bravo := h.register("bravo")
+	stream := h.openStream(bravo)
+	result := h.sendAsync(alpha, model.SendBody{To: "bravo", Body: "hi"})
+	h.report(bravo, stream.nextDelivery().ID, false, "")
+	got := h.await(result)
+	if got.status != 502 || !strings.Contains(string(got.raw), `"error":"bravo could not take the message: it gave no reason"`) {
+		t.Fatalf("%d %s", got.status, got.raw)
+	}
+}
+
+func TestAnAttachChallengeFailureNamesTheCallerAndOmitsTheLog(t *testing.T) {
+	t.Parallel()
+	h := start(t)
+	_, token := h.registerSeed("tutor", nil)
+	stream := h.openStream(token)
+	answer := h.attachAsync(token, model.AttachRequest{CodexThread: threadID})
+	h.report(token, stream.nextDelivery().ID, false, "it cannot run a Codex wake")
+	got := awaitAttach(t, answer)
+	if got.status != 502 || !strings.Contains(string(got.raw), `"error":"a001 could not take the challenge: it cannot run a Codex wake"`) {
+		t.Fatalf("%d %s", got.status, got.raw)
+	}
+}
+
+func TestAnAttachChallengeWithNoReportNamesTheWaitWithoutTheLogSentence(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, func(c *Config) { c.DeliveryTimeout = 50 * time.Millisecond })
+	_, token := h.registerSeed("tutor", nil)
+	stream := h.openStream(token)
+	answer := h.attachAsync(token, model.AttachRequest{CodexThread: threadID})
+	stream.nextDelivery()
+	got := awaitAttach(t, answer)
+	if got.status != 504 || !strings.Contains(string(got.raw), `"error":"a001 sent no delivery report within 50ms"`) {
+		t.Fatalf("%d %s", got.status, got.raw)
 	}
 }

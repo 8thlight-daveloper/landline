@@ -51,7 +51,7 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 | `-32601` | An unknown method                                                                                                                                                                   |
 | `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not                                                                                     |
 | `-32002` | `landline/send`, `landline/agents`, `landline/status`, or `landline/report` before a `hello` succeeded. The message is `this session has not reached the Landline switchboard yet`  |
-| `-32003` | The switchboard refused the call. `message` holds the switchboard's error text                                                                                                      |
+| `-32003` | The switchboard refused the call. `message` holds the switchboard's error text and the client's ` (<status>)`                                                                       |
 | `-32004` | The switchboard could not be reached. `message` says why                                                                                                                            |
 | `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix                                                                                   |
 | `-32006` | A report for a delivery that is not waiting for one: unknown, already reported, given up on, or dropped                                                                             |
@@ -182,7 +182,7 @@ old id was already handled by the rule for a stream that ends.
 
 Params are `to`, `body`, and optional `thread`, `kind`, and `in_reply_to`, with the meanings of `SendBody` in
 [delivery-protocol.md](delivery-protocol.md). The result is `SendResponse`: `id`, `seq`, and `recipients`. A refusal is
-`-32003` with the switchboard's text, such as `a3f9 is not connected`.
+`-32003` with the switchboard's text and the status, such as `a3f9 is not connected (409)`.
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"landline/send","params":{"to":"b7c1","body":"Thanks, merging now.","kind":"reply","in_reply_to":"m-9c2e"}}

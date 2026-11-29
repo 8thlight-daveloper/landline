@@ -10,7 +10,7 @@ import (
 
 const (
 	reasonNoText       = "the delivery has no text"
-	reasonChallenge    = "this session cannot run a Codex wake"
+	reasonChallenge    = "it cannot run a Codex wake"
 	reasonNoMessage    = "the message delivery has no message"
 	reasonNoMarker     = "the delivery text lacks the landline marker"
 	reasonBusy         = "the session was busy with an earlier delivery"

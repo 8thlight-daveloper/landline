@@ -194,7 +194,7 @@ func TestASendTheSwitchboardRefusesIsMinus32003WithItsText(t *testing.T) {
 
 	code, message := p.failure("landline/send", `{"to":"bravo","body":"hello"}`)
 
-	if code != -32003 || message != noVersionText("bravo") {
+	if code != -32003 || message != noVersionText("bravo")+" (409)" {
 		t.Fatalf("send to a disconnected agent: %v %q", code, message)
 	}
 }

@@ -109,17 +109,14 @@ func (s *Server) attachClaims(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	if challengeText != "" {
-		status, problem := s.deliver(r.Context(), name, model.Delivery{Kind: model.DeliveryChallenge, Text: challengeText, Target: challengeThread})
+		status, reason := s.deliver(r.Context(), name, model.Delivery{Kind: model.DeliveryChallenge, Text: challengeText, Target: challengeThread})
 		if status != http.StatusOK {
+			problem := s.failureText(status, name, reason, "challenge")
 			s.mu.Lock()
 			delete(s.attach, name)
 			s.mu.Unlock()
 			s.cfg.Notify(fmt.Sprintf("attach code for %s could not be delivered: %s", name, problem))
-			if status == http.StatusConflict || status == http.StatusGatewayTimeout {
-				fail(w, status, problem)
-			} else {
-				fail(w, http.StatusBadGateway, "could not reach that session: "+problem)
-			}
+			fail(w, status, problem)
 			return
 		}
 		s.cfg.Notify(fmt.Sprintf("sent an attach code for %s to a Codex session", name))

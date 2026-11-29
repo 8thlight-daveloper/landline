@@ -579,7 +579,8 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 		To:       envelope.To, Kind: envelope.Kind, Body: envelope.Body, InReplyTo: envelope.InReplyTo, Text: text,
 	}
 	recipient := decision.Recipients[0]
-	status, problem := s.deliver(r.Context(), recipient, model.Delivery{Kind: model.DeliveryMessage, Text: text, Message: &wire})
+	status, reason := s.deliver(r.Context(), recipient, model.Delivery{Kind: model.DeliveryMessage, Text: text, Message: &wire})
+	problem := s.failureText(status, recipient, reason, "message")
 	result := "delivered"
 	if status != http.StatusOK {
 		result = problem
@@ -625,15 +626,37 @@ func plainProblem(problem string) string {
 	return cleaned[:cut]
 }
 
-const notConnected = "not connected"
+const (
+	reasonWaitEnded  = "wait ended"
+	reasonSenderGone = "sender gave up"
+	reasonNoneGiven  = "it gave no reason"
+	messageInLog     = ". The message is in the log"
+)
 
 const unversionedHint = ": no landline version is on record, so it is a hand-registered id, which can send and cannot receive, or an older landline. Restart its session if it is a landline session"
 
 func (s *Server) notConnectedLocked(name string) string {
 	if agent, found := s.reg.Find(s.agents, name); found && agent.LandlineVersion == "" {
-		return notConnected + unversionedHint
+		return unversionedHint
 	}
-	return notConnected
+	return ""
+}
+
+func (s *Server) failureText(status int, id, reason, what string) string {
+	switch status {
+	case http.StatusConflict:
+		return id + " is not connected" + reason
+	case http.StatusBadGateway:
+		return id + " could not take the " + what + ": " + reason
+	}
+	tail := ""
+	if what == "message" {
+		tail = messageInLog
+	}
+	if reason == reasonSenderGone {
+		return id + " sent no delivery report before the request ended" + tail
+	}
+	return id + " sent no delivery report within " + s.cfg.DeliveryTimeout.String() + tail
 }
 
 func (s *Server) deliver(ctx context.Context, name string, delivery model.Delivery) (int, string) {
@@ -672,9 +695,9 @@ func (s *Server) deliver(ctx context.Context, name string, delivery model.Delive
 			s.mu.Unlock()
 			open, retried = current, true
 		case <-timer.C:
-			return http.StatusGatewayTimeout, "no delivery report"
+			return http.StatusGatewayTimeout, reasonWaitEnded
 		case <-ctx.Done():
-			return http.StatusGatewayTimeout, "no delivery report"
+			return http.StatusGatewayTimeout, reasonSenderGone
 		}
 	}
 	select {
@@ -682,16 +705,19 @@ func (s *Server) deliver(ctx context.Context, name string, delivery model.Delive
 		if report.OK {
 			return http.StatusOK, ""
 		}
-		return http.StatusBadGateway, plainProblem(report.Error)
+		if reason := plainProblem(report.Error); reason != "" {
+			return http.StatusBadGateway, reason
+		}
+		return http.StatusBadGateway, reasonNoneGiven
 	case <-waiting.lost:
 		s.mu.Lock()
 		problem := s.notConnectedLocked(name)
 		s.mu.Unlock()
 		return http.StatusConflict, problem
 	case <-timer.C:
-		return http.StatusGatewayTimeout, "no delivery report"
+		return http.StatusGatewayTimeout, reasonWaitEnded
 	case <-ctx.Done():
-		return http.StatusGatewayTimeout, "no delivery report"
+		return http.StatusGatewayTimeout, reasonSenderGone
 	}
 }
 
