@@ -13,8 +13,10 @@ func SetupCommand(harness, binary string) ([]string, error) {
 		return []string{"claude", "mcp", "add", "--scope", "user", ChannelServerName, "--", binary, "--channel"}, nil
 	case "codex":
 		return []string{"codex", "mcp", "add", ChannelServerName, "--", binary}, nil
+	case "opencode":
+		return []string{"opencode", "mcp", "add", "--global", ChannelServerName, "--", binary}, nil
 	}
-	return nil, fmt.Errorf("landline setup knows claude and codex, and not %q", harness)
+	return nil, fmt.Errorf("landline setup knows claude, codex, opencode, and pi, and not %q", harness)
 }
 
 type Launch struct {

@@ -53,7 +53,7 @@ const Usage = `usage: landline <command> [flags]
   Run with no command in a terminal, landline opens the agent screen. --interval D sets how often it asks for the list.
 
   agents    [--json] [--interval D]   list agents and whether each is connected. --json prints the screen's view
-  setup     claude|codex [--remove]   add the Landline MCP server, landline-mcp, to a harness, once. --remove takes it out
+  setup     claude|codex|opencode|pi [--remove]   add Landline to a harness, once: the MCP server, landline-mcp, or for pi a plugin. --remove takes it out
   claude    [--project P] [-- args]   start Claude Code with the channel loaded
   server    up|down|restart|rotate-secret|status|install|join|log|invite|machines|revoke   run and find the switchboard
 

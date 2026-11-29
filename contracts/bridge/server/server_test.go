@@ -1,5 +1,3 @@
-//go:build contract_bridge_server
-
 package server
 
 import (

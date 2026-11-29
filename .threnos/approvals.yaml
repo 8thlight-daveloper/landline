@@ -11,18 +11,17 @@ approvals:
     branch did not change the unit.
 - gate: contracts
   unit: contracts/bridge/server
-  hash: sha256:a9242d5299629913a696122b4fc51605e2e777254cb98e8c0549d70f6b6bf43b
+  hash: sha256:7752e4f02e516b365c5983a4a1bb3c1905929f9b91639ddc8118fc7c3627229c
   approver:
     kind: agent
     harness: claude-code
-    session: a546d2364b777da31
+    session: d9b8dc2e-6782-474e-b0f5-35407de1316a
   author:
     kind: agent
     harness: claude-code
     session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-27
-  note: Adversarial review by a fresh subagent of the author's session, after seven
-    rejected rounds whose findings were fixed; 90 of 90 wrong builds caught
+  date: 2026-11-28
+  note: Re-approval after the builder removed the build-tag lines only.
 - gate: contracts
   unit: contracts/delivery/runner
   hash: sha256:1479895db8ee3683e5f7e583eb504e9d1b4091849d19a2688b47842b813a8f4d
@@ -61,37 +60,64 @@ approvals:
   date: 2026-11-24
   note: Baseline approval when the ledger was started on rotate-secret-command. This
     branch did not change the unit.
-- gate: acceptance
-  unit: acceptance
-  hash: sha256:e2309dc173ec50fd26a7ffd8f75e38c68f4398d55db3182321da0abf3ff74f96
+- gate: contracts
+  unit: contracts/protocol/selector
+  hash: sha256:a2519c6e42513a12e1bebf6a0795cfd4c69d66e145217bd0e3002caf5d0e506f
   approver:
     kind: agent
     harness: claude-code
-    session: 4f6b82f4-55c2-4ae7-8f94-7d65f6a63d22
-  author:
-    kind: agent
-    harness: claude-code
-    session: 781bb773-f279-46f1-af55-190bdc277114
-  date: 2026-11-25
-  note: Wall-clock sleeps use testsupport/clock/sleeper, which waits on the wall clock,
-    after a flaky start-period failure traced to time.Sleep waking 0.9 ms before its
-    wall-clock target. Reviewed by a fresh session after a first round was rejected
-    for three unconverted sibling tests.
-- gate: architecture
-  unit: architecture.yaml
-  hash: sha256:144f6821518f1dfc8f26b794b58192aef97e78321a28c7cc7e1a0a836c3a1944
-  approver:
-    kind: agent
-    harness: claude-code
-    session: 12bb23e9-ae6e-470f-a348-7b5ed7669585
+    session: 21bf7850-8350-4fe5-89a6-426a10e1c8b7
   author:
     kind: agent
     harness: claude-code
     session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-27
-  note: Approved by 534b's targeted review on 2026-11-27, after rejections by Codex
-    d8e4 and b28e whose findings were fixed. Adds bridge/server per ADR 0260 and delivery/runner
-    and protocol/selector per ADR 0250.
+  date: 2026-11-28
+  note: Re-approval after the builder removed the build-tag lines.
+- gate: contracts
+  unit: contracts/wake/opencode
+  hash: sha256:58fcfe1b607b047fffc295f5f8322782fde58f9d89692a3805c74b9d82a31088
+  approver:
+    kind: agent
+    harness: claude-code
+    session: 92e26ff8-9f3e-4efd-9006-707633ffed1b
+  author:
+    kind: agent
+    harness: claude-code
+    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
+  date: 2026-11-29
+  note: Re-approval after a go vet fix to one test table, same cases
+- gate: acceptance
+  unit: acceptance
+  hash: sha256:9fc0402226523754e46c028a1c14d93c3d9b9dd6d278008c2805c3d61ab1990e
+  approver:
+    kind: agent
+    harness: claude-code
+    session: c123da53-a5c0-4413-a2c3-6510cde90f77
+  author:
+    kind: agent
+    harness: claude-code
+    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
+  date: 2026-11-28
+  note: 'Reviewed the four opencode scenarios in acceptance/opencode_test.go against
+    ADR 0270: per-session agents, refusal with no session id, queued delivery through
+    opencode api, and not-found failing the delivery and disconnecting the agent.
+    Imports within may_import, waits use existing helpers, 3 runs pass. Non-blocking
+    gaps: no delivery routed between two sessions, no session-file removal check,
+    no ignored-variable notice scenario.'
+- gate: architecture
+  unit: architecture.yaml
+  hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7
+  approver:
+    kind: agent
+    harness: claude-code
+    session: 33150534-c814-4b4b-93bb-02cfec9fd325
+  author:
+    kind: agent
+    harness: claude-code
+    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
+  date: 2026-11-28
+  note: 'Fifth review: wake/opencode at position 2, no dependencies, driver; 0270
+    affects line and components.md row and file-access paragraph agree.'
 - gate: model
   unit: internal/model
   hash: sha256:3fed07f620ecfcc2b96e0b70a971a0f05ba79b32d71329b09fda867ce2de8f8b

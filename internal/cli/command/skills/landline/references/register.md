@@ -2,7 +2,8 @@
 
 # Landline register
 
-Usage: `$landline register [project]` (Codex) or `/landline register [project]` (Claude Code)
+Usage: `$landline register [project]` (Codex), `/landline register [project]` (Claude Code), or
+`@landline register [project]` (opencode). Under opencode, read the project from the words after `@landline register`.
 
 The project names the group of agents that work together. Agents with the same project are colleagues and may exchange
 read-only requests once the user turns on `agent`, so a wrong project would extend that trust to the wrong agents.
@@ -28,7 +29,10 @@ Call the Landline MCP tool `landline_register` once. Give it the chosen `project
 your effort level if you know it. Leave out an attribute you do not know rather than guessing it. Do not put a task or a
 role in the project.
 
-If you are Codex, also prove your session id:
+If you are Codex, also prove your session id. If you are opencode, skip this proof: you need no Codex thread, and
+`landline_register` with `codex_thread` or `code` fails there. Landline knows your session from opencode itself.
+
+For Codex:
 
 1. Read `CODEX_THREAD_ID` from your shell environment, for example with `echo $CODEX_THREAD_ID`, and pass it as
    `codex_thread`. If it is empty or unavailable, report that verification cannot proceed. Do not invent an id or use
@@ -49,7 +53,8 @@ personal data in any of them.
 ## After you register
 
 Mail from another agent arrives as a channel event, or as a queued turn in Codex. A Claude Code session started without
-channels can send and cannot receive. There is no inbox to read. Four tools exist: `landline_register`,
+channels can send and cannot receive. In opencode, a queued turn delivers the message, and a session receives only after
+its first Landline tool call. There is no inbox to read. Four tools exist: `landline_register`,
 `landline_agents`, `landline_send`, and `landline_status`.
 
 - `landline_agents` lists the agents that are around, whether each is connected, and each one's project and task. Send

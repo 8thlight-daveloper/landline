@@ -31,6 +31,9 @@ var earlierShippedSkills = map[string]bool{
 var managedLine = regexp.MustCompile(`(?m)^<!-- managed by landline setup, build [^ >]+ -->$`)
 
 func skillFolderOf(harness string, env Env) string {
+	if harness == opencodeHarness {
+		return filepath.Join(env.Home, ".config", "opencode", "skills", "landline")
+	}
 	if harness == "codex" {
 		base := env.processEnvironment("CODEX_HOME")
 		if base == "" {

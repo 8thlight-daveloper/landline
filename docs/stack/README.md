@@ -110,13 +110,28 @@ The About panel links to the project's GitHub page. The address is the one const
 `menubar/internal/about/repository.go`. When the project moves to the 8th Light organization, change that line and the
 links in `README.md`.
 
+## TypeScript
+
+The harness plugins of [0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) are
+TypeScript, one file for each harness, under `internal/cli/command/plugins/<harness>/`. `cli/command` embeds each file,
+and `landline setup <harness>` writes it out. A plugin imports nothing outside the harness's own extension API, the
+runtime the harness ships, and Node's built-in modules. Its tests sit beside it and run with Node's own runner, with no
+package dependencies. The sources use only syntax that Node can strip types from, so no compile step exists.
+
+| Need          | Used                                          | Notes                                                                                          |
+| ------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Runtime       | Node, from the Nix dev shell (`pkgs.nodejs`)  | Runs the tests. Type stripping is on by default, so `.ts` files run as they are                |
+| Test runner   | `node --test`, through `just test-plugins`    | Against a fake of the harness's extension API and a fake `landline-mcp` that speaks the bridge |
+| Plugin for pi | `internal/cli/command/plugins/pi/landline.ts` | Written to `~/.pi/agent/extensions/landline.ts`, or under `PI_CODING_AGENT_DIR`                |
+
 ## Tooling
 
-| Need                 | Used                                                                                                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Root module checks   | `just lint-go` and `just test`, which cover the root module only                                                                                                       |
-| `tui/` module checks | `just lint-tui` and `just test-tui`, run by `just check`: gofmt, `go vet`, and `go test -race`                                                                         |
-| `menubar/` checks    | `just lint-menubar` and `just test-menubar`, run by `just check` on macOS and skipped elsewhere                                                                        |
-| Menu bar images      | `just menubar-icons` rewrites the PNGs in `menubar/internal/icon/` from `assets/jack.svg`                                                                              |
-| Build and install    | `just build` builds the binaries into `bin/`, and `just install` installs them. `landline-menubar` only on macOS                                                       |
-| Nix build            | `nix build .#landline`, `.#landline-switchboard`, `.#landline-mcp`, or `.#default`, a bundle of all. `.#landline-menubar` and its place in `.#default` are Darwin only |
+| Need                 | Used                                                                                                                                                                                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root module checks   | `just lint-go` and `just test`, which cover the root module only                                                                                                                                                                                    |
+| `tui/` module checks | `just lint-tui` and `just test-tui`, run by `just check`: gofmt, `go vet`, and `go test -race`                                                                                                                                                      |
+| `menubar/` checks    | `just lint-menubar` and `just test-menubar`, run by `just check` on macOS and skipped elsewhere                                                                                                                                                     |
+| Menu bar images      | `just menubar-icons` rewrites the PNGs in `menubar/internal/icon/` from `assets/jack.svg`                                                                                                                                                           |
+| Build and install    | `just build` builds the binaries into `bin/`, and `just install` installs them. `landline-menubar` only on macOS                                                                                                                                    |
+| Plugin checks        | `just test-plugins`, run by `just check`: `node --test` over the TypeScript plugins under `internal/cli/command/plugins/`, with Node from the Nix dev shell ([0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md)) |
+| Nix build            | `nix build .#landline`, `.#landline-switchboard`, `.#landline-mcp`, or `.#default`, a bundle of all. `.#landline-menubar` and its place in `.#default` are Darwin only                                                                              |

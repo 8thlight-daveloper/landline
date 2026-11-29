@@ -10,6 +10,7 @@ A driver does input and output.
 | `machine/registry`   | 1        | core   | Holds invites and machines as values, counts failed redeems, and checks a machine's signed request against a given time                |
 | `log/store`          | 2        | driver | Appends envelopes to a file and reads them back                                                                                        |
 | `wake/codex`         | 2        | driver | Queues a turn into a Codex session with `codex queue`                                                                                  |
+| `wake/opencode`      | 2        | driver | Queues a turn into an opencode session with `opencode api`, and reads and writes no file                                               |
 | `client/http`        | 2        | driver | Calls the switchboard's HTTP API                                                                                                       |
 | `switchboard/server` | 3        | driver | Serves the HTTP API, holds agents, tokens, and observers in memory, and joins the core components to the store                         |
 | `cli/command`        | 3        | driver | The commands of `landline` except `agents`: setup, claude, server, register, send, log, join, and the session that registers the agent |
@@ -52,8 +53,8 @@ path before it listens. It never writes, renames, or deletes the old file. Befor
 `landline server join --code`, and reads it to sign a registration and to refuse `join` without a code while a key is
 saved. `mcp/server`, `delivery/runner`, and `protocol/selector` read no file. `bridge/server` reads the file system only
 to check that a `hello` folder exists, and writes no file. `cmd/landline-mcp` signs through `cli/command`, which reads
-the key. `agent/viewer` and `menubar/viewer` read the key with their own copies of the reader. `client/http` and
-`machine/registry` read and write no file.
+the key. `agent/viewer` and `menubar/viewer` read the key with their own copies of the reader. `client/http`,
+`machine/registry`, and `wake/opencode` read and write no file. `wake/opencode` runs `opencode api`.
 
 `$HOME/.config/landline/config.toml` holds the switchboard's settings in a `[server]` table
 ([0220](../decisions/0220-the-switchboard-reads-its-settings-from-the-config-and-keeps-machines-json-in-the-data-directory.md)).
@@ -76,5 +77,6 @@ switchboard code. `tui/main.go` builds `landline`. It handles `agents` itself wi
 `cli/command`. It is the only file of the `tui/` module that imports root packages. The switchboard takes its store as
 an interface, and `mcp/server` takes its Codex waker as one, so the wiring in the entry points is what joins them.
 `delivery/runner`, `bridge/server`, and `protocol/selector` come from
-[0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and are not built yet. Until they
-are, `mcp/server` still holds the delivery stream.
+[0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and are built. `cmd/landline-mcp`
+reads its first request through `protocol/selector` and wires the two front ends: `mcp/server`, and `bridge/server` with
+a `delivery/runner` that holds the delivery stream for the bridge's session.

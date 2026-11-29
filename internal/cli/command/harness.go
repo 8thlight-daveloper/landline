@@ -12,7 +12,7 @@ import (
 
 const nixStoreMarker = "/nix/store/"
 
-const setupUsage = "usage: landline setup claude|codex [--remove] [--print]"
+const setupUsage = "usage: landline setup claude|codex|opencode|pi [--remove] [--print]"
 
 func RemoveCommand(harness string) ([]string, error) {
 	switch harness {
@@ -21,7 +21,7 @@ func RemoveCommand(harness string) ([]string, error) {
 	case "codex":
 		return []string{"codex", "mcp", "remove", ChannelServerName}, nil
 	}
-	return nil, fmt.Errorf("landline setup knows claude and codex, and not %q", harness)
+	return nil, fmt.Errorf("landline setup knows claude, codex, opencode, and pi, and not %q", harness)
 }
 
 func isDirectoryNotEmpty(err error) bool {
@@ -29,6 +29,9 @@ func isDirectoryNotEmpty(err error) bool {
 }
 
 func runSetupRemove(harness string, print bool, env Env) int {
+	if harness == opencodeHarness {
+		return runOpencodeRemove(print, env)
+	}
 	argv, err := RemoveCommand(harness)
 	if err != nil {
 		fmt.Fprintln(env.Stderr, setupUsage)
@@ -81,6 +84,9 @@ func runSetup(args []string, env Env) int {
 			fmt.Fprintln(env.Stderr, setupUsage)
 			return 2
 		}
+	}
+	if harness == "pi" {
+		return runSetupPi(remove, print, env)
 	}
 	if remove {
 		return runSetupRemove(harness, print, env)

@@ -83,7 +83,7 @@ binaries folder:
       if [ "$(uname -s)" = Darwin ]; then (cd menubar && CGO_ENABLED=1 CC="${CC:-/usr/bin/clang}" go build -trimpath -ldflags "$flags" -o "$out/landline-menubar" .); fi
 
 # Everything CI runs.
-check: fmt-check lint-go lint-tui lint-menubar lint-deps lint-acceptance lint-records test test-tui test-menubar
+check: fmt-check lint-go lint-tui lint-menubar lint-deps lint-acceptance lint-records test test-tui test-menubar test-plugins
 
 fmt:
     mdformat --wrap 120 {{ md_paths }}
@@ -114,6 +114,9 @@ lint-records:
 
 test:
     go test -race -count=1 ./...
+
+test-plugins:
+    node --test --test-timeout=20000 'internal/cli/command/plugins/*/*.test.ts'
 
 test-tui:
     cd tui && go test -race -count=1 ./...

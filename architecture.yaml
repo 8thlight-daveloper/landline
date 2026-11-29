@@ -1,8 +1,9 @@
 # The rules of docs/decisions/0010-one-go-program-over-http.md, 0030-wake-adapters-per-harness.md,
 # 0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md,
 # 0110-three-binaries-landline-switchboard-and-landline-mcp.md,
-# 0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md, and
-# 0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md, as data.
+# 0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md,
+# 0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md, and
+# 0270-one-landline-mcp-holds-an-agent-for-each-opencode-session.md, as data.
 # The dependency rules, as data. A checker compares this with a graph that a
 # language adapter extracts from the code. Protected like a contract.
 
@@ -33,6 +34,7 @@ libraries:
 drivers:
   - log/store
   - wake/codex
+  - wake/opencode
   - client/http
   - switchboard/server
   - cli/command
@@ -59,6 +61,9 @@ components:
     position: 2
     depends_on: []
   - name: wake/codex
+    position: 2
+    depends_on: []
+  - name: wake/opencode
     position: 2
     depends_on: []
   - name: client/http

@@ -1,14 +1,33 @@
 # Testing
 
-| Need               | Used                                                        | Notes                                                                                                           |
-| ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Test runner        | `go test -race -count=1 ./...`                              | Run a build's tests with `-count=3` too, to catch hidden state                                                  |
-| TUI module tests   | `cd tui && go test -race -count=1 ./...` (`just test-tui`)  | The `tui/` module is separate, so `go test ./...` at the root skips it. `just lint-tui` runs gofmt and `go vet` |
-| Dependency rules   | `tools/dependency-check/check.py`                           | Imports and clock calls against `architecture.yaml`                                                             |
-| Acceptance imports | `tools/acceptance-imports/check.py`                         | Scenarios import no implementation package                                                                      |
-| Mutation           | gomu, through `tools/mutation/` (`just mutate <component>`) | Runs against a core component's contract                                                                        |
-| Decision records   | `nix flake check` (`threnos-records`)                       | Run by `just check`. Front matter, links, and approvals                                                         |
-| Markdown format    | `mdformat --wrap 120`                                       | Run by `just check`                                                                                             |
+| Need               | Used                                                                                | Notes                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Test runner        | `go test -race -count=1 ./...`                                                      | Run a build's tests with `-count=3` too, to catch hidden state                                                  |
+| TUI module tests   | `cd tui && go test -race -count=1 ./...` (`just test-tui`)                          | The `tui/` module is separate, so `go test ./...` at the root skips it. `just lint-tui` runs gofmt and `go vet` |
+| Plugin tests       | `node --test` over `internal/cli/command/plugins/*/*.test.ts` (`just test-plugins`) | Node comes from the Nix dev shell. No package dependencies. See below                                           |
+| Dependency rules   | `tools/dependency-check/check.py`                                                   | Imports and clock calls against `architecture.yaml`                                                             |
+| Acceptance imports | `tools/acceptance-imports/check.py`                                                 | Scenarios import no implementation package                                                                      |
+| Mutation           | gomu, through `tools/mutation/` (`just mutate <component>`)                         | Runs against a core component's contract                                                                        |
+| Decision records   | `nix flake check` (`threnos-records`)                                               | Run by `just check`. Front matter, links, and approvals                                                         |
+| Markdown format    | `mdformat --wrap 120`                                                               | Run by `just check`                                                                                             |
+
+## Plugin tests
+
+A harness plugin is TypeScript, and its tests run with Node's built-in runner, `node --test`, through
+`just test-plugins`. Node strips the types, so the tests import the plugin file itself, `./landline.ts`, with its
+extension. A plugin takes its dependencies, which are the harness's extension API, the process spawner, the log, and the
+clock, as one value, so a test hands it fakes:
+
+- A fake of the harness's extension API records the handlers, the registered tools, and each call that puts text in the
+  session.
+- A fake `landline-mcp` speaks the bridge of [bridge-protocol.md](../reference/bridge-protocol.md) over in-memory
+  streams. It answers each request from a table the test sets and writes `landline/delivery` when the test says so.
+- One test starts a real child process, a small script that speaks the bridge, to check the framing, the exit when
+  standard input closes, and the spawn call itself.
+
+A test never sleeps for a backoff. The plugin's wait is a dependency, and a test records the waits it asked for. A test
+that starts a real child gives it a timeout, so a plugin that never closes the child's standard input fails and does not
+hang the run.
 
 ## Time and ports in acceptance
 

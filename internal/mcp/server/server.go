@@ -144,6 +144,12 @@ type Options struct {
 	OnReady    func()
 	Project    func() (project string, given bool)
 	ID         func() string
+
+	OpenAgent     func(harness, session string) (AgentHub, error)
+	OpencodeWaker Waker
+	SessionGone   func(error) bool
+	Ignored       []string
+	AsApplied     bool
 }
 
 type lockedWriter struct {
@@ -187,9 +193,14 @@ func ServeWith(in io.Reader, out io.Writer, hub Hub, options Options) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	opencode := newOpencodeMode(ctx, out, options)
+	defer opencode.finish()
 	go func() {
 		select {
 		case <-ready:
+			if opencode.active.Load() {
+				return
+			}
 			if options.OnReady != nil {
 				options.OnReady()
 			}
@@ -208,8 +219,14 @@ func ServeWith(in io.Reader, out io.Writer, hub Hub, options Options) error {
 					options.OnClient(name, version)
 				}
 			}
+			if method == "initialize" {
+				name, _ := clientOf(line)
+				opencode.begin(name)
+			}
 			markSeen(method)
-			if reply := handleLine(line, hub, options.Channel, &state); reply != nil {
+			if opencode.serves(method) {
+				opencode.answerApart(line)
+			} else if reply := handleLine(line, hub, options.Channel, &state); reply != nil {
 				if err := write(out, reply); err != nil {
 					return err
 				}
@@ -234,6 +251,10 @@ func write(out io.Writer, reply *response) error {
 }
 
 func handleLine(line []byte, hub Hub, channel bool, state *session) *response {
+	return respond(line, func(req request) (any, *rpcError) { return dispatch(req, hub, channel, state) })
+}
+
+func respond(line []byte, route func(request) (any, *rpcError)) *response {
 	if line[0] == '[' {
 		return failure(nullID, codeInvalidRequest, "batch requests are not supported")
 	}
@@ -250,7 +271,7 @@ func handleLine(line []byte, hub Hub, channel bool, state *session) *response {
 	if req.Method == "" {
 		return failure(req.ID, codeInvalidRequest, "method is required")
 	}
-	result, rpcFailure := dispatch(req, hub, channel, state)
+	result, rpcFailure := route(req)
 	if rpcFailure != nil {
 		return &response{JSONRPC: "2.0", ID: req.ID, Error: rpcFailure}
 	}
