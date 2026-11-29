@@ -133,25 +133,34 @@ contract, then the recipient looked up by exact id). `to` and the sender's `from
 then:
 
 1. Appends the envelope to the log, as today.
-1. If the recipient is not connected, answers `409` with `{"error": "not connected"}`. Nothing is held. When no
+1. If the recipient is not connected, answers `409` with `{"error": "<id> is not connected"}`. Nothing is held. When no
    `landline_version` is on record for the recipient, the text is
-   `not connected: no landline version is on record, so it is a hand-registered id, which can send and cannot receive, or an older landline. Restart its session if it is a landline session`.
+   `<id> is not connected: no landline version is on record, so it is a hand-registered id, which can send and cannot receive, or an older landline. Restart its session if it is a landline session`.
+   `<id>` is the recipient's id as the sender gave it.
 1. Otherwise writes a `message` delivery to the recipient's stream and waits for its report, up to 20 seconds.
 1. Report `ok`: answers `200` with `SendResponse` (`id`, `seq`, `recipients` of length one).
-1. Report not `ok`: answers `502` with `{"error": "<reported error>"}`.
-1. No report in time: answers `504` with `{"error": "no delivery report"}`.
+1. Report not `ok`: answers `502` with `{"error": "<id> could not take the message: <reason>"}`. `<reason>` is the
+   reported error after the cleaning and the 256-byte cap, which apply to the reason alone, before the prefix is added.
+   A report with `ok` false and an empty error gives the reason `it gave no reason`.
+1. No report in time: answers `504` with
+   `{"error": "<id> sent no delivery report within <wait>. The message is in the log"}`. `<wait>` is the configured
+   delivery wait as a Go duration, `20s` by default and `1.5s` for 1500 milliseconds. When the sender's request ends
+   first, the text is `<id> sent no delivery report before the request ended. The message is in the log`.
 
-After the delivery ends, the switchboard appends a result line to the log for the envelope:
-`{"seq": N, "result": "..."}`, where the result is `delivered` or the error the sender saw. `GET /v1/log` returns each
-envelope with its `result`, empty when none was recorded, as in a log from before this change.
+The other statuses of a send, `404`, `413`, `422`, and `500`, keep their texts. Every failure above names the recipient
+because only the switchboard knows which agent the line is about
+([0280](../decisions/0280-a-failed-send-names-the-recipient-and-says-what-fixes-it.md)). After the delivery ends, the
+switchboard appends a result line to the log for the envelope: `{"seq": N, "result": "..."}`, where the result is
+`delivered` or the exact text the sender saw, prefix included. `GET /v1/log` returns each envelope with its `result`,
+empty when none was recorded, as in a log from before this change.
 
 ### The recipient
 
 A send takes an exact id and nothing else. The switchboard looks the id up among every present agent.
 
-- An id of a connected agent is delivered to. An id of an agent in its grace answers `409` `not connected`. An id the
-  switchboard has forgotten, or never issued, answers `404` with `{"error": "the recipient is not a registered agent"}`,
-  the existing text.
+- An id of a connected agent is delivered to. An id of an agent in its grace answers `409` `<id> is not connected`. An
+  id the switchboard has forgotten, or never issued, answers `404` with
+  `{"error": "the recipient is not a registered agent"}`, the existing text.
 - No prefix resolves, and no project resolves, whether one agent or ten hold it. Each is an unknown recipient with the
   plain `404`. There is no `409` for several matches. `all` is an unknown recipient with the plain `404`, and it never
   gets the hint below, even when an agent has the project `all`. An unknown sender is `422`, without a hint.
@@ -178,11 +187,16 @@ read or acted on the text.
 
 `POST /v1/attach` with a `codex_thread` and no code answers as today, except that the switchboard sends the code as a
 `challenge` delivery down the caller's own stream and waits for its report. With no open stream it answers `409`
-`not connected`. The MCP process runs `codex queue --thread <target> --message <text>` for a challenge and reports the
-result. The switchboard sends at most 5 challenges per agent in any 5 minutes. Past that, `POST /v1/attach` answers
-`429` with `{"error": "too many proof challenges, try again later"}` and sends nothing. The second call with the code is
-unchanged, except that a proved agent records nothing about the thread on the switchboard: the MCP process keeps the
-thread and runs the adapter itself.
+`<id> is not connected`, with the caller's own id. The MCP process runs `codex queue --thread <target> --message <text>`
+for a challenge and reports the result. The switchboard sends at most 5 challenges per agent in any 5 minutes. Past
+that, `POST /v1/attach` answers `429` with `{"error": "too many proof challenges, try again later"}` and sends nothing.
+The second call with the code is unchanged, except that a proved agent records nothing about the thread on the
+switchboard: the MCP process keeps the thread and runs the adapter itself.
+
+A challenge is not an envelope and nothing is logged for it. Its failures use the texts of a send with the caller's own
+id in place of `<id>`, the word `challenge` in place of `message` in the `502` text, and no sentence
+`The message is in the log` in either `504` text. They replace the `could not reach that session: <reason>` wrapper. The
+`404`, `429`, and other statuses of attach keep their texts.
 
 ## Listing
 
@@ -380,3 +394,32 @@ agent token, so a reconnect inside the 2 minute grace keeps its id. After the gr
 MCP process then registers again once, gets a new id, and removes the session file of the id it replaced. A CLI command
 that gets `401` prints that the switchboard does not know the agent any more and tells the person to run
 `landline register` again.
+
+## Reasons in a delivery report
+
+A recipient's report says what is wrong with it in the third person, and says what fixes it when the recipient or its
+person can fix it. A reason never says "this session", "you", or "here". It says "it" for the recipient, and the
+switchboard's prefix tells the sender who "it" is
+([0280](../decisions/0280-a-failed-send-names-the-recipient-and-says-what-fixes-it.md)).
+
+The MCP front end matches the `clientInfo` name that `initialize` carries. When it has no channel and no registered
+Codex thread, it reports:
+
+| Client name        | Reason                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-code`      | `its Claude Code session was not started with the Landline channel. Its person can restart it with landline claude`                                       |
+| `codex-mcp-client` | `it has not registered its Codex thread. It can call landline_register with codex_thread set to its CODEX_THREAD_ID, then again with the code it is sent` |
+| Any other, or none | `it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through`                                       |
+
+Other reasons:
+
+| Reason                                        | Written by                                                     |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `it cannot run a Codex wake`                  | the MCP front end, the bridge front end, and the opencode mode |
+| `it has no way to reach its opencode session` | the opencode mode, where it has no opencode waker              |
+| `it gave no reason`                           | the MCP front end and the switchboard, for an empty error      |
+
+A reason from a wake adapter, such as `codex queue: <error>`, passes through as written. The reasons
+`the delivery had no text`, `the stream ended before delivery`, `the session was busy with an earlier delivery`, and
+`the plugin did not report the delivery, and it may still arrive` stay. A reason that a harness plugin writes is outside
+this rule.

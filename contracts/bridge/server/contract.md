@@ -128,7 +128,7 @@ go to `out`.
 | Delivery                                                        | What happens                                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Empty text                                                      | Not sent. Reported `the delivery has no text`                                              |
-| Kind `challenge`                                                | Not sent. Reported `this session cannot run a Codex wake`                                  |
+| Kind `challenge`                                                | Not sent. Reported `it cannot run a Codex wake`                                            |
 | A kind other than `message`                                     | Not sent. Reported `unknown delivery kind: <kind>`                                         |
 | No `Message`                                                    | Not sent. Reported `the message delivery has no message`                                   |
 | Text that does not start with `[landline] ` + the marker + `\n` | Not sent. Reported `the delivery text lacks the landline marker`                           |
@@ -162,7 +162,7 @@ it frees the bridge to send the next delivery.
 the bridge's own, such as `the session was busy with an earlier delivery` and
 `the plugin did not report the delivery, and it may still arrive`. The one exception is a report of
 `the stream ended before delivery` whose error matches `model.ErrDeliveryGone`, which the bridge takes silently, because
-its sender already had `not connected`. Any other failure of that report gets the notice.
+its sender already had `<id> is not connected`. Any other failure of that report gets the notice.
 
 **Stream end.** `StreamEnded()` reports every held delivery `the stream ended before delivery` and never sends it, with
 the exception above for a refused report. The delivery with the plugin is untouched and is reported as the plugin
@@ -311,9 +311,9 @@ run, and fails across runs. The hello order test holds `Hello` on a channel, so 
 - The error codes and texts, the 15 second limit, the order of `hello` checks, and the stream-end and exit rules are
   from [0260](../../../docs/decisions/0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) and the
   reference.
-- The marker line, `this session cannot run a Codex wake`, `the delivery has no text`,
-  `the message delivery has no message`, `unknown delivery kind: <kind>`, and the `-32600` answers for a bad id or no
-  method are the texts and answers of `internal/model` and `mcp/server` today, which
+- The marker line, `it cannot run a Codex wake`, `the delivery has no text`, `the message delivery has no message`,
+  `unknown delivery kind: <kind>`, and the `-32600` answers for a bad id or no method are the texts and answers of
+  `internal/model` and `mcp/server` today, which
   [0250](../../../docs/decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) keeps.
 - Invented values of the documented shape: the delivery ids `d-1` to `d-5`, `d-plain`, `d-late`, `d-nobreak`, `d-c`,
   `d-empty`, `d-kind`, `d-nomessage`, and `d-none`; the message ids `m-0001` and `m-1`; `thread-1`; the kind `wave`; the

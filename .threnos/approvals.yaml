@@ -11,17 +11,18 @@ approvals:
     branch did not change the unit.
 - gate: contracts
   unit: contracts/bridge/server
-  hash: sha256:7752e4f02e516b365c5983a4a1bb3c1905929f9b91639ddc8118fc7c3627229c
+  hash: sha256:4bdc64f1d8b3f550a3e2b6913bdcd09d4f2de46a48d7e8b2fd078154c003abf0
   approver:
     kind: agent
     harness: claude-code
-    session: d9b8dc2e-6782-474e-b0f5-35407de1316a
+    session: e4cec27a-c3ce-4e6e-abfa-a3e0453e2eb9
   author:
     kind: agent
     harness: claude-code
-    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-28
-  note: Re-approval after the builder removed the build-tag lines only.
+    session: 781bb773-f279-46f1-af55-190bdc277114
+  date: 2026-11-29
+  note: Challenge reason text changed to match ADR 0280 by a separate test author,
+    reviewed by a fresh session.
 - gate: contracts
   unit: contracts/delivery/runner
   hash: sha256:1479895db8ee3683e5f7e583eb504e9d1b4091849d19a2688b47842b813a8f4d
@@ -88,22 +89,19 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:9fc0402226523754e46c028a1c14d93c3d9b9dd6d278008c2805c3d61ab1990e
+  hash: sha256:5926e6071399c69e0ea4d594ae0f46d0694b399ac8ec2029c569e92c18b4f2e4
   approver:
     kind: agent
     harness: claude-code
-    session: c123da53-a5c0-4413-a2c3-6510cde90f77
+    session: e4cec27a-c3ce-4e6e-abfa-a3e0453e2eb9
   author:
     kind: agent
     harness: claude-code
-    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-28
-  note: 'Reviewed the four opencode scenarios in acceptance/opencode_test.go against
-    ADR 0270: per-session agents, refusal with no session id, queued delivery through
-    opencode api, and not-found failing the delivery and disconnecting the agent.
-    Imports within may_import, waits use existing helpers, 3 runs pass. Non-blocking
-    gaps: no delivery routed between two sessions, no session-file removal check,
-    no ignored-variable notice scenario.'
+    session: 781bb773-f279-46f1-af55-190bdc277114
+  date: 2026-11-29
+  note: Tests for ADR 0280 written by a separate test author and reviewed by a fresh
+    session. The attach 409 for a hand-registered caller was tightened to the exact
+    no-version text after the review, as the reviewer suggested.
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7

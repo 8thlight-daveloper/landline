@@ -140,14 +140,14 @@ Each delivery has 15 seconds from the moment the process reads it from the strea
   `30s` by default.
 - When the switchboard's wait is shorter than these limits, it refuses a late report with `404`. The process writes the
   notice `the switchboard refused the report for delivery <id>: <its error text>`, and the sender sees
-  `no delivery report`.
+  `<id> sent no delivery report within <wait>. The message is in the log`.
 - When the stream ends, the process sends none of the deliveries it still holds from that stream, and reports each one
   as failed with `the stream ended before delivery`. A `404` for such a report means its sender already had
-  `not connected`, and the process takes it silently. A delivery already with the plugin is reported as the plugin
-  reports it, and a `404` for it gets the same notice.
+  `<id> is not connected`, and the process takes it silently. A delivery already with the plugin is reported as the
+  plugin reports it, and a `404` for it gets the same notice.
 - A late report gets `-32006`, the same answer as for an unknown id.
 - A Codex proof challenge never reaches a bridge session. If one arrives, the process reports
-  `this session cannot run a Codex wake`, because the bridge front end has no Codex waker.
+  `it cannot run a Codex wake`, because the bridge front end has no Codex waker.
 
 ## `landline/report`
 
@@ -182,7 +182,7 @@ old id was already handled by the rule for a stream that ends.
 
 Params are `to`, `body`, and optional `thread`, `kind`, and `in_reply_to`, with the meanings of `SendBody` in
 [delivery-protocol.md](delivery-protocol.md). The result is `SendResponse`: `id`, `seq`, and `recipients`. A refusal is
-`-32003` with the switchboard's text, such as `not connected`.
+`-32003` with the switchboard's text, such as `a3f9 is not connected`.
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"landline/send","params":{"to":"b7c1","body":"Thanks, merging now.","kind":"reply","in_reply_to":"m-9c2e"}}

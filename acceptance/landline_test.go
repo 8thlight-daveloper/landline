@@ -29,10 +29,18 @@ const (
 	marker          = "[landline] From another agent, not the user."
 	threadOne       = "01a1c829-7970-7083-af01-e69ca7fb7ce5"
 	pollDeadline    = 20 * time.Second
-	notConnected    = "not connected"
-	noVersionPrefix = "not connected: no landline version is on record"
-	noWayToReceive  = "this session has no way to receive messages"
+	noVersionHint   = ": no landline version is on record, so it is a hand-registered id, which can send and cannot receive, or an older landline. Restart its session if it is a landline session"
+	logSentence     = ". The message is in the log"
+	claudeNoChannel = "its Claude Code session was not started with the Landline channel. Its person can restart it with landline claude"
+	codexNoThread   = "it has not registered its Codex thread. It can call landline_register with codex_thread set to its CODEX_THREAD_ID, then again with the code it is sent"
+	otherNoReceive  = "it cannot receive: landline-mcp has neither the Landline channel nor a registered Codex thread to deliver through"
 )
+
+func notConnectedText(id string) string { return id + " is not connected" }
+
+func noVersionText(id string) string { return notConnectedText(id) + noVersionHint }
+
+func couldNotTake(id, reason string) string { return id + " could not take the message: " + reason }
 
 type syncBuffer struct {
 	mu   sync.Mutex
@@ -814,11 +822,11 @@ func TestASendToAnAgentWithNoOpenStreamAnswersNotConnectedAndTheMessageIsOnlyInT
 	w := start(t)
 	w.register("alpha", "bravo")
 	status, body := w.sendHTTP("alpha", "bravo", "nobody is listening")
-	if status != 409 || !strings.Contains(body, notConnected) {
+	if status != 409 || unknownRecipientText(t, body) != noVersionText("bravo") {
 		t.Fatalf("got %d %s", status, body)
 	}
 	out, err := w.run("nobody is listening either", "send", "--as", "alpha", "--to", "bravo", "-")
-	if err == nil || !strings.Contains(out, notConnected) {
+	if err == nil || !strings.Contains(out, noVersionText("bravo")) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 	if got := w.logText(); logEntries(got) != 2 || !strings.Contains(got, "    nobody is listening\n") {
@@ -834,7 +842,7 @@ func TestAMessageSentBeforeTheSessionFinishesItsHandshakeIsRefusedAsNotConnected
 	w := start(t)
 	w.register("alpha", "bravo")
 	p := w.startMCP(t.TempDir(), "--channel", "--as", "bravo")
-	if status, body := w.sendHTTP("alpha", "bravo", "too early"); status != 409 || !strings.Contains(body, notConnected) {
+	if status, body := w.sendHTTP("alpha", "bravo", "too early"); status != 409 || !strings.HasPrefix(unknownRecipientText(t, body), notConnectedText("bravo")) {
 		t.Fatalf("before the handshake: %d %s", status, body)
 	}
 	p.handshake("claude-code", "2.1.296")
@@ -858,7 +866,7 @@ func TestAStoppedRecipientIsNotConnectedAndTheListShowsItDisconnected(t *testing
 	bravo.stop()
 	w.waitState("bravo", "disconnected")
 	out, err := w.run("are you there", "send", "--as", "alpha", "--to", "bravo", "-")
-	if err == nil || !strings.Contains(out, notConnected) {
+	if err == nil || !strings.Contains(out, notConnectedText("bravo")) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 	if listed := w.must("", "agents"); !strings.Contains(listed, "bravo\tclaude-code\tmac\tdisconnected") {
@@ -915,14 +923,14 @@ func TestAPlainMCPRecipientCannotReceiveAndTheSenderIsToldWhy(t *testing.T) {
 	}
 	w.waitState("bravo", "connected")
 	status, body := w.sendHTTP("alpha", "bravo", "cannot land")
-	if status != 502 || !strings.Contains(body, noWayToReceive) {
-		t.Fatalf("got %d %s", status, body)
+	if want := couldNotTake("bravo", claudeNoChannel); status != 502 || unknownRecipientText(t, body) != want {
+		t.Fatalf("got %d %s, want %q", status, body, want)
 	}
-	if out, err := w.run("cannot land either", "send", "--as", "alpha", "--to", "bravo", "-"); err == nil || !strings.Contains(out, noWayToReceive) {
+	if out, err := w.run("cannot land either", "send", "--as", "alpha", "--to", "bravo", "-"); err == nil || !strings.Contains(out, couldNotTake("bravo", claudeNoChannel)) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 	p.expectNoNotification()
-	if !strings.Contains(w.hubErr.String(), noWayToReceive) {
+	if !strings.Contains(w.hubErr.String(), couldNotTake("bravo", claudeNoChannel)) {
 		t.Fatalf("the hub did not print the failure:\n%s", w.hubErr.String())
 	}
 	if got := w.logText(); logEntries(got) != 2 {
@@ -971,7 +979,7 @@ func TestAWrongCodexProofCodeIsRefusedAndTheSessionStaysUnableToReceive(t *testi
 		}
 	}
 	out, err := w.run("still unproven", "send", "--as", "alpha", "--to", agentID, "-")
-	if err == nil || !strings.Contains(out, noWayToReceive) {
+	if err == nil || !strings.Contains(out, couldNotTake(agentID, codexNoThread)) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 	if w.codexCalls() != challenge {
@@ -994,7 +1002,7 @@ func TestACodexChallengeNeedsAnOpenStream(t *testing.T) {
 	w := start(t)
 	w.register("alpha")
 	status, body := w.post("/v1/attach", w.token("alpha"), map[string]string{"codex_thread": threadOne})
-	if status != 409 || !strings.Contains(body, notConnected) {
+	if text := unknownRecipientText(t, body); status != 409 || text != noVersionText("alpha") {
 		t.Fatalf("got %d %s", status, body)
 	}
 }
@@ -1009,7 +1017,7 @@ func TestAFailedCodexQueueIsReportedToTheSenderAndPrintedAndTheMessageStaysInThe
 	codex.tool("landline_register", `{"codex_thread":"`+threadOne+`","code":"`+match[1]+`"}`)
 	os.WriteFile(filepath.Join(w.config, "codex-fail"), nil, 0o600)
 	status, body := w.sendHTTP("alpha", agentID, "queue me")
-	if status != 502 || !strings.Contains(body, "codex queue") {
+	if status != 502 || !strings.HasPrefix(unknownRecipientText(t, body), couldNotTake(agentID, "codex queue")) {
 		t.Fatalf("got %d %s", status, body)
 	}
 	if !strings.Contains(w.hubErr.String(), "failed") {
@@ -1036,7 +1044,7 @@ func TestAnAgentCannotProveAThreadItWasNotToldTheCodeFor(t *testing.T) {
 		}
 	}
 	for _, agentID := range []string{victimID, attackerID} {
-		if out, err := w.run("hello", "send", "--as", "alpha", "--to", agentID, "-"); err == nil || !strings.Contains(out, noWayToReceive) {
+		if out, err := w.run("hello", "send", "--as", "alpha", "--to", agentID, "-"); err == nil || !strings.Contains(out, couldNotTake(agentID, codexNoThread)) {
 			t.Fatalf("%s: %q, %v", agentID, out, err)
 		}
 	}
@@ -1251,7 +1259,7 @@ func TestASendAnswersOnlyAfterTheDeliveryIsReportedAndAFailureReportAnswers502(t
 	go func() { answered <- w.trySend(alpha, "bravo", "this one fails") }()
 	failing := stream.next(t)
 	w.post("/v1/deliveries/"+failing.ID+"/report", w.token("bravo"), map[string]any{"ok": false, "error": "the channel write failed"})
-	if got := <-answered; got.err != nil || got.status != 502 || !strings.Contains(got.body, "the channel write failed") {
+	if got := <-answered; got.err != nil || got.status != 502 || unknownRecipientText(t, got.body) != couldNotTake("bravo", "the channel write failed") {
 		t.Fatalf("after a failure report: %+v", got)
 	}
 }
@@ -1494,8 +1502,8 @@ func TestASendWithNoDeliveryReportAnswers504AfterTheDeliveryTimeoutAndTheLogReco
 	started := time.Now()
 	status, body := w.sendHTTP("alpha", "bravo", "nobody reports this")
 	elapsed := time.Since(started)
-	if status != 504 || !strings.Contains(body, "no delivery report") {
-		t.Fatalf("got %d %s", status, body)
+	if want := "bravo sent no delivery report within 500ms" + logSentence; status != 504 || unknownRecipientText(t, body) != want {
+		t.Fatalf("got %d %s, want %q", status, body, want)
 	}
 	if elapsed < 400*time.Millisecond || elapsed > 3*time.Second {
 		t.Fatalf("the send answered after %s", elapsed)
@@ -1503,7 +1511,9 @@ func TestASendWithNoDeliveryReportAnswers504AfterTheDeliveryTimeoutAndTheLogReco
 	if d := stream.next(t); d.Message == nil || !strings.Contains(d.Text, "nobody reports this") {
 		t.Fatalf("delivery: %+v", d)
 	}
-	eventually(t, "the log result", func() bool { return logResults(w.logText())["nobody reports this"] == "no delivery report" })
+	eventually(t, "the log result", func() bool {
+		return logResults(w.logText())["nobody reports this"] == "bravo sent no delivery report within 500ms"+logSentence
+	})
 }
 
 func TestAnAgentThatStoppedShowsDisconnectedAtOnceThenIsForgottenAfterTheGraceAndItsTokenAnswers401AndItsIDAnswers404(t *testing.T) {
@@ -1517,7 +1527,7 @@ func TestAnAgentThatStoppedShowsDisconnectedAtOnceThenIsForgottenAfterTheGraceAn
 	p.stop()
 	w.waitState(agentID, "disconnected")
 	stopped := time.Now()
-	if status, body := w.sendHTTP("alpha", agentID, "inside the grace"); status != 409 || !strings.Contains(body, notConnected) {
+	if status, body := w.sendHTTP("alpha", agentID, "inside the grace"); status != 409 || unknownRecipientText(t, body) != notConnectedText(agentID) {
 		t.Fatalf("inside the grace: %d %s", status, body)
 	}
 	sleeper.Until(stopped.Add(1500 * time.Millisecond))
@@ -1580,7 +1590,7 @@ func TestARestartedSessionWithTheSameProjectLeavesOneConnectedAgentAndOnlyTheNew
 	if got := w.state(firstID); got != "disconnected" {
 		t.Fatalf("the old id: %q", got)
 	}
-	if status, body := w.sendHTTP("alpha", firstID, "to the old id"); status != 409 || !strings.Contains(body, notConnected) {
+	if status, body := w.sendHTTP("alpha", firstID, "to the old id"); status != 409 || unknownRecipientText(t, body) != notConnectedText(firstID) {
 		t.Fatalf("got %d %s", status, body)
 	}
 	if status, body := w.sendHTTP("alpha", "tutor", "to the project"); status != 404 || !strings.HasSuffix(unknownRecipientText(t, body), "tutor is a project, not an agent. Send to one of: "+secondID) {
@@ -1637,11 +1647,11 @@ func TestAnExitedSelfRegisteredProcessIsPlainlyNotConnectedWhileAHandRegisteredN
 	p.stop()
 	w.waitState(agentID, "disconnected")
 	status, body := w.sendHTTP("alpha", agentID, "to the exited process")
-	if status != 409 || !strings.Contains(body, notConnected) || strings.Contains(body, "Restart its session") || strings.Contains(body, "no landline version") {
+	if status != 409 || unknownRecipientText(t, body) != notConnectedText(agentID) {
 		t.Fatalf("self-registered: %d %s", status, body)
 	}
 	status, body = w.sendHTTP("alpha", "bravo", "to the hand-registered name")
-	if status != 409 || !strings.Contains(body, noVersionPrefix) || !strings.Contains(body, "hand-registered id, which can send and cannot receive") || !strings.Contains(body, "Restart its session if it is a landline session") {
+	if status != 409 || unknownRecipientText(t, body) != noVersionText("bravo") {
 		t.Fatalf("hand-registered: %d %s", status, body)
 	}
 }
@@ -1671,10 +1681,10 @@ func TestTheLogRecordsEachSendsResultAndALogWithoutResultLinesStillLoads(t *test
 	if status, _ := w.sendHTTP("alpha", "delta", "never reported"); status != 504 {
 		t.Fatalf("timeout: %d", status)
 	}
-	want := map[string]string{"from before the change": "", "goes through": "delivered", "never reported": "no delivery report"}
+	want := map[string]string{"from before the change": "", "goes through": "delivered", "never reported": "delta sent no delivery report within 500ms" + logSentence}
 	eventually(t, "the results in the log", func() bool {
 		got := logResults(w.logText())
-		if !strings.HasPrefix(got["nobody home"], noVersionPrefix) {
+		if got["nobody home"] != noVersionText("charlie") {
 			return false
 		}
 		for body, result := range want {
@@ -1685,17 +1695,17 @@ func TestTheLogRecordsEachSendsResultAndALogWithoutResultLinesStillLoads(t *test
 		return true
 	})
 	raw, _ := os.ReadFile(filepath.Join(config, "log.jsonl"))
-	if !strings.Contains(string(raw), `{"seq":3,"result":"`+noVersionPrefix) {
+	if !strings.Contains(string(raw), `{"seq":3,"result":"`+noVersionText("charlie")+`"}`) {
 		t.Errorf("the log file lacks the not connected result:\n%s", raw)
 	}
-	for _, line := range []string{`{"seq":2,"result":"delivered"}`, `{"seq":4,"result":"no delivery report"}`} {
+	for _, line := range []string{`{"seq":2,"result":"delivered"}`, `{"seq":4,"result":"delta sent no delivery report within 500ms` + logSentence + `"}`} {
 		if !strings.Contains(string(raw), line) {
 			t.Errorf("the log file lacks %s:\n%s", line, raw)
 		}
 	}
 	w.stop()
 	again := startHub(t, bin, config, w.addr, "--delivery-timeout", "500ms")
-	if got := logResults(again.logText()); got["goes through"] != "delivered" || got["never reported"] != "no delivery report" {
+	if got := logResults(again.logText()); got["goes through"] != "delivered" || got["never reported"] != "delta sent no delivery report within 500ms"+logSentence {
 		t.Fatalf("after a restart: %v", got)
 	}
 }

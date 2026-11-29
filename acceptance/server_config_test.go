@@ -331,7 +331,7 @@ func TestTheKeepaliveDeliveryTimeoutAndGraceOfTheServerTableReachTheSwitchboard(
 	w.waitState("charlie", "connected")
 	started := time.Now()
 	status, body := w.sendHTTP("alpha", "charlie", "nobody reports this")
-	if elapsed := time.Since(started); status != 504 || !strings.Contains(body, "no delivery report") || elapsed > 3*time.Second {
+	if elapsed := time.Since(started); status != 504 || unknownRecipientText(t, body) != "charlie sent no delivery report within 500ms"+logSentence || elapsed > 3*time.Second {
 		t.Errorf("a send with no report answered %d after %s, want 504 after the 500ms of [server]", status, elapsed)
 	}
 	sleeper.Until(registered.Add(1600 * time.Millisecond))

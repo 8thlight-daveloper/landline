@@ -369,11 +369,11 @@ func TestSendAgentsAndStatusMapToTheSession(t *testing.T) {
 }
 
 func TestASwitchboardRefusalIsMinus32003WithItsText(t *testing.T) {
-	session := &fakeSession{result: model.BridgeHello{ID: "a3f9"}, sendErr: &model.SessionError{Failure: model.SessionRefused, Text: "not connected"}}
+	session := &fakeSession{result: model.BridgeHello{ID: "a3f9"}, sendErr: &model.SessionError{Failure: model.SessionRefused, Text: "b7c1 is not connected"}}
 	r := newRig(t, setup{session: session})
 	r.hello()
 	m := r.call(2, "landline/send", map[string]any{"to": "b7c1", "body": "hi"})
-	if errorCode(t, m) != -32003 || m.Error.Message != "not connected" {
+	if errorCode(t, m) != -32003 || m.Error.Message != "b7c1 is not connected" {
 		t.Fatalf("got %+v", *m.Error)
 	}
 	session.sendErr = errors.New("plain failure")

@@ -333,7 +333,7 @@ func TestASendTakesAnExactIDAndNothingElseAndAProjectGetsTheHintOnlyOnTheUnknown
 	if got := w.logText(); strings.TrimSpace(got) != "" {
 		t.Fatalf("a refused send reached the log: %q", got)
 	}
-	if status, body := w.sendHTTP("hotel", "delta", "to a disconnected id"); status != 409 || !strings.Contains(body, notConnected) {
+	if status, body := w.sendHTTP("hotel", "delta", "to a disconnected id"); status != 409 || !strings.HasPrefix(unknownRecipientText(t, body), notConnectedText("delta")) {
 		t.Fatalf("the id of an agent that is listed and not connected: %d %s", status, body)
 	}
 	if status, body := w.sendHTTP("hotel", "bravo", "by id"); status != 200 {

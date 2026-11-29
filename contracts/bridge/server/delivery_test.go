@@ -134,7 +134,7 @@ func TestACodexChallengeIsNotSentAndIsReported(t *testing.T) {
 	r := newRig(t, setup{})
 	r.hello()
 	r.bridge.Deliver(model.Delivery{ID: "d-c", Kind: model.DeliveryChallenge, Text: markedText, Target: "thread-1"}, r.clock.Now(), r.reports.For("d-c"))
-	if got := r.waitReport("d-c", 1); !reflect.DeepEqual(got, []model.DeliveryReport{{Error: "this session cannot run a Codex wake"}}) {
+	if got := r.waitReport("d-c", 1); !reflect.DeepEqual(got, []model.DeliveryReport{{Error: "it cannot run a Codex wake"}}) {
 		t.Fatalf("reports %+v", got)
 	}
 	r.never("a challenge was sent", func() bool { return len(r.notifications("landline/delivery")) > 0 })
