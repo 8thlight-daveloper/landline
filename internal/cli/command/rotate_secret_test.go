@@ -119,7 +119,7 @@ my $lockPath = "$ENV{STUB_DATA}/switchboard.lock";
 sysopen(my $lock, $lockPath, O_RDWR | O_CREAT, 0600) or die "landline-switchboard: $lockPath: $!\n";
 if (!flock($lock, LOCK_EX | LOCK_NB)) { print "landline-switchboard: another switchboard is running on this machine and holds $lockPath\n"; exit 1; }
 truncate($lock, 0); syswrite($lock, "$$");
-if ($mode ne "hang") { print "landline-switchboard: listening on stub\n"; }
+if ($mode ne "hang") { open(my $ready, ">&=", $ENV{LANDLINE_READY_FD}) or die; syswrite($ready, "1"); close $ready; }
 if ($mode eq "stubborn") { $SIG{TERM} = "IGNORE"; sleep 5; exit 0; }
 $SIG{TERM} = sub { exit 0 };
 sleep 30;

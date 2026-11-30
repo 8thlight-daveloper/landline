@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -128,14 +127,6 @@ func ensureSecret(env Env, config Config) (Config, error) {
 
 const ExitCannotListen = 3
 
-const ListeningLinePrefix = SwitchboardBinaryName + ": listening on "
-
-func saysItListens(output string) bool {
-	return slices.ContainsFunc(strings.Split(output, "\n"), func(line string) bool {
-		return strings.HasPrefix(line, ListeningLinePrefix)
-	})
-}
-
 const switchboardLockName = "switchboard.lock"
 
 func pidFile(dataDir string) string { return filepath.Join(dataDir, "switchboard.pid") }
@@ -238,12 +229,22 @@ func serverUp(args []string, env Env, dataDir string) int {
 	if values["--addr"] == "" {
 		args = append([]string{"--addr", addr}, args...)
 	}
+	readEnd, writeEnd, err := os.Pipe()
+	if err != nil {
+		fmt.Fprintln(env.Stderr, "landline server up:", err)
+		return 1
+	}
 	child := exec.Command(switchboard, args...)
 	child.Stdout, child.Stderr = out, out
 	child.Stdin = nil
+	child.ExtraFiles = []*os.File{writeEnd}
+	child.Env = environmentWithReadyDescriptor(os.Environ(), readyDescriptorNumber)
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := child.Start(); err != nil {
-		fmt.Fprintln(env.Stderr, "landline server up:", err)
+	startErr := child.Start()
+	writeEnd.Close()
+	if startErr != nil {
+		readEnd.Close()
+		fmt.Fprintln(env.Stderr, "landline server up:", startErr)
 		return 1
 	}
 	pid := child.Process.Pid
@@ -255,22 +256,82 @@ func serverUp(args []string, env Env, dataDir string) int {
 		exitStatus = child.ProcessState.ExitCode()
 		close(exited)
 	}()
-	deadline := time.Now().Add(20 * time.Second)
+	switch waitForReadiness(readEnd, exited) {
+	case switchboardReady:
+		return upListening(env, Config{Host: host, Port: port}, pid, addr, outPath)
+	case switchboardExited:
+		return upFailed(env, dataDir, outPath, values["--addr"] == "" && exitStatus == ExitCannotListen)
+	}
+	stopSilentChild(child.Process, exited)
+	code := upFailed(env, dataDir, outPath, false)
+	fmt.Fprintln(env.Stderr, silentSwitchboardLine)
+	return code
+}
+
+const (
+	ReadyVariable         = "LANDLINE_READY_FD"
+	ReadyByte             = '1'
+	readyDescriptorNumber = 3
+	readinessDeadline     = 20 * time.Second
+	silentSwitchboardLine = "The switchboard did not report that it listens within 20 seconds. If landline-switchboard is older than landline, run just install."
+)
+
+type readiness int
+
+const (
+	switchboardReady readiness = iota
+	switchboardExited
+	switchboardSilent
+)
+
+func environmentWithReadyDescriptor(inherited []string, number int) []string {
+	environment := make([]string, 0, len(inherited)+1)
+	for _, entry := range inherited {
+		if !strings.HasPrefix(entry, ReadyVariable+"=") {
+			environment = append(environment, entry)
+		}
+	}
+	return append(environment, ReadyVariable+"="+strconv.Itoa(number))
+}
+
+func waitForReadiness(pipe *os.File, exited <-chan struct{}) readiness {
+	defer pipe.Close()
+	firstByte := make(chan byte, 1)
+	go func() {
+		buffer := make([]byte, 1)
+		if n, _ := pipe.Read(buffer); n == 1 {
+			firstByte <- buffer[0]
+		}
+		close(firstByte)
+	}()
+	deadline := time.After(readinessDeadline)
+	reading := firstByte
+	hasExited := func() bool {
+		select {
+		case <-exited:
+			return true
+		default:
+			return false
+		}
+	}
 	for {
-		raw, _ := os.ReadFile(outPath)
-		if saysItListens(string(raw)) {
-			return upListening(env, Config{Host: host, Port: port}, pid, addr, outPath)
+		if hasExited() {
+			return switchboardExited
 		}
 		select {
 		case <-exited:
-			return upFailed(env, dataDir, outPath, values["--addr"] == "" && exitStatus == ExitCannotListen)
-		default:
+			return switchboardExited
+		case first, open := <-reading:
+			if open && first == ReadyByte && !hasExited() {
+				return switchboardReady
+			}
+			reading = nil
+		case <-deadline:
+			if hasExited() {
+				return switchboardExited
+			}
+			return switchboardSilent
 		}
-		if time.Now().After(deadline) {
-			stopSilentChild(child.Process, exited)
-			return upFailed(env, dataDir, outPath, false)
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 

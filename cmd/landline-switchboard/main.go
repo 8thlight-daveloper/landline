@@ -26,6 +26,8 @@ var (
 
 const name = "landline-switchboard"
 
+const listeningLinePrefix = name + ": listening on "
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -37,6 +39,7 @@ func run(args []string) int {
 		fmt.Println(command.VersionLine(name, version, commit, date))
 		return 0
 	}
+	ready := takeReadyPipe()
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	env := command.Env{
@@ -143,9 +146,10 @@ func run(args []string) int {
 		return command.ExitCannotListen
 	}
 	switchboard.Listening()
+	ready.announce()
 	go reloadOnEveryHangUp(hangUps, switchboard, env, secretFromEnvironment)
 	fmt.Fprint(os.Stderr, command.BannerFor(os.Stderr))
-	fmt.Fprintln(os.Stderr, command.ListeningLinePrefix+command.Printable(fmt.Sprintf("%s, host %q, log %s%s", listener.Addr(), host, logPath, asGiven(addr, listener.Addr().String(), resolved))))
+	fmt.Fprintln(os.Stderr, listeningLinePrefix+command.Printable(fmt.Sprintf("%s, host %q, log %s%s", listener.Addr(), host, logPath, asGiven(addr, listener.Addr().String(), resolved))))
 	srv := &http.Server{Handler: switchboard.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 	if err := srv.Serve(listener); err != nil {
 		say(err)

@@ -11,6 +11,11 @@
   to the switchboard's standard error, which `landline server up` sends to `switchboard.out`. At most 10 lines a minute
   are written, then one line counts the rest. `Landline Menubar.app` shows a macOS notification once a refusal persists,
   and the `Switchboard` submenu gains `Open Log`. The answer to the caller does not change.
+- `landline server up` learns that the switchboard listens from an inherited pipe and no longer reads `switchboard.out`
+  ([0290](docs/decisions/0290-server-up-learns-that-the-switchboard-listens-from-a-pipe-and-not-from-its-output.md)).
+  `restart`, `rotate-secret`, and the menu bar's `Start` use the same wait. Install `landline` and
+  `landline-switchboard` together with `just install`, because an older switchboard never reports and `up` stops it
+  after 20 seconds. The listening line is still printed for people.
 - Acceptance tests wait for the hub's output before they assert on it, and a test stops the processes it starts.
 
 ## 0.4.0
