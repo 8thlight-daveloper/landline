@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - The switchboard becomes `landline-server`
   ([0300](docs/decisions/0300-the-switchboard-becomes-landline-server.md)). The program, its files, its service, its
