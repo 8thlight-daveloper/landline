@@ -95,7 +95,7 @@ const maxRequestBytes = 6*model.MaxBodyBytes + 4096
 
 func New(cfg Config, store Store) (*Server, error) {
 	if len(cfg.Secret) < minSecretLength {
-		return nil, errors.New("the switchboard secret must be at least 16 characters")
+		return nil, errors.New("the server secret must be at least 16 characters")
 	}
 	if cfg.KeepaliveInterval == 0 {
 		cfg.KeepaliveInterval = 15 * time.Second
@@ -284,7 +284,7 @@ func (s *Server) credentialStillValidLocked(machine verifiedMachine, w http.Resp
 		*revoked = true
 		return false
 	case !machine.signed() && !s.isSecretLocked(r):
-		fail(w, http.StatusUnauthorized, "missing or wrong switchboard secret")
+		fail(w, http.StatusUnauthorized, "missing or wrong server secret")
 		return false
 	}
 	return true
@@ -292,7 +292,7 @@ func (s *Server) credentialStillValidLocked(machine verifiedMachine, w http.Resp
 
 func (s *Server) ReplaceSecret(secret string) (bool, error) {
 	if len(secret) < minSecretLength {
-		return false, errors.New("the switchboard secret must be at least 16 characters")
+		return false, errors.New("the server secret must be at least 16 characters")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -356,7 +356,7 @@ func (s *Server) secretOnly(w http.ResponseWriter, r *http.Request) bool {
 	if s.observerRefreshed(r) {
 		fail(w, http.StatusForbidden, "an observer token is read-only and may only list agents")
 	} else {
-		fail(w, http.StatusUnauthorized, "missing or wrong switchboard secret")
+		fail(w, http.StatusUnauthorized, "missing or wrong server secret")
 	}
 	return false
 }

@@ -188,7 +188,7 @@ func (e machineProblem) Unwrap() error { return e.cause }
 func hubDown(err error, triedURL string) error {
 	if unreachable(err) {
 		return hubDownError{
-			text:  fmt.Sprintf("the Landline switchboard is not running at %s. Run: landline server up", triedURL),
+			text:  fmt.Sprintf("the Landline server is not running at %s. Run: landline server up", triedURL),
 			cause: err,
 		}
 	}

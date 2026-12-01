@@ -18,28 +18,28 @@ import (
 
 const serverUsage = `landline server <command>
 
-  up [flags]        start the switchboard in the background
+  up [flags]        start the server in the background
                     Flags: --addr, --log, --host, and the timing flags --keepalive D, --delivery-timeout D and
                     --grace D, --invite-lifetime D and --signature-window D, which take durations such as 200ms or 15s.
-                    --grace is how long the switchboard keeps an agent after it was last seen, 2 minutes by default.
+                    --grace is how long the server keeps an agent after it was last seen, 2 minutes by default.
                     Without --addr it listens on the host and port saved in config.toml. Without a saved host it uses
                     127.0.0.1, and without a saved port the port in LANDLINE_PORT or 8787. It saves the address after it listens.
-                    The switchboard takes the log and the timings from the [server] table of config.toml, with the keys
+                    The server takes the log and the timings from the [server] table of config.toml, with the keys
                     log, keepalive, delivery-timeout, grace, invite-lifetime, and signature-window. A flag overrides the
                     table for one run and is never saved
-  down              stop the switchboard that runs in this home
-  restart [flags]   stop that switchboard and start it again with the [server] table and the flags given. It keeps no
+  down              stop the server that runs in this home
+  restart [flags]   stop that server and start it again with the [server] table and the flags given. It keeps no
                     agents, so each one registers again
-  rotate-secret     replace the secret in config.toml and tell the running switchboard to read it again, or start one
+  rotate-secret     replace the secret in config.toml and tell the running server to read it again, or start one
                     when none runs. It takes no flags. The old secret stops working and every agent must register again
   invite --name N   make a code that lets another machine join as N, and print the join command for it
   machines          list the machines that joined, with a fingerprint of each key
   revoke N|--all    remove a machine, or every machine, and end its tokens and streams
-  status            say whether the switchboard is running
+  status            say whether the server is running
   log               print the message log
-  join <host:port> [--code C]   use a switchboard on another machine. With a code, it saves a key of its own. Without one,
+  join <host:port> [--code C]   use a server on another machine. With a code, it saves a key of its own. Without one,
                     it saves the secret from LANDLINE_SECRET or standard input
-  install [--load]  start the switchboard at login: a launchd agent on macOS and a systemd user unit on Linux
+  install [--load]  start the server at login: a launchd agent on macOS and a systemd user unit on Linux
 `
 
 func dataDirectory(env Env) string { return filepath.Join(env.Home, ".local", "share", "landline") }
@@ -50,7 +50,7 @@ func runServer(args []string, env Env) int {
 		return 2
 	}
 	dataDir := dataDirectory(env)
-	if startsASwitchboard(args[0]) {
+	if startsAServer(args[0]) {
 		if refusal := joinedHomeRefusal(env); refusal != "" {
 			fmt.Fprintf(env.Stderr, "landline server %s: %s\n", args[0], refusal)
 			return 1
@@ -84,7 +84,7 @@ func runServer(args []string, env Env) int {
 	return 2
 }
 
-func startsASwitchboard(command string) bool {
+func startsAServer(command string) bool {
 	return command == "up" || command == "restart" || command == "rotate-secret" || command == "install"
 }
 
@@ -92,17 +92,17 @@ func joinedHomeRefusal(env Env) string {
 	if _, err := os.Lstat(machineKeyPath(env)); err != nil {
 		return ""
 	}
-	joined := "a switchboard"
+	joined := "a server"
 	if config, err := ReadConfig(env); err == nil {
 		host, port, listenErr := config.Listen(env.processEnvironment)
 		if listenErr == nil {
-			joined = "the switchboard at " + net.JoinHostPort(host, strconv.Itoa(port))
+			joined = "the server at " + net.JoinHostPort(host, strconv.Itoa(port))
 		}
 		if config.Machine != "" {
 			joined += " as " + config.Machine
 		}
 	}
-	return printableLine(fmt.Sprintf("this home joined %s, because %s exists, and a switchboard started here would refuse every client in this home. Remove %s and the machine line in %s before running a switchboard here", joined, machineKeyPath(env), machineKeyPath(env), configPath(env)))
+	return printableLine(fmt.Sprintf("this home joined %s, because %s exists, and a server started here would refuse every client in this home. Remove %s and the machine line in %s before running a server here", joined, machineKeyPath(env), machineKeyPath(env), configPath(env)))
 }
 
 func newSecret() (string, error) {
@@ -127,12 +127,12 @@ func ensureSecret(env Env, config Config) (Config, error) {
 
 const ExitCannotListen = 3
 
-const switchboardLockName = "switchboard.lock"
+const serverLockName = "server.lock"
 
-func pidFile(dataDir string) string { return filepath.Join(dataDir, "switchboard.pid") }
+func pidFile(dataDir string) string { return filepath.Join(dataDir, "server.pid") }
 
-func switchboardPID(dataDir string) (int, bool) {
-	lock, err := os.Open(filepath.Join(dataDir, switchboardLockName))
+func serverPID(dataDir string) (int, bool) {
+	lock, err := os.Open(filepath.Join(dataDir, serverLockName))
 	if err != nil {
 		return 0, false
 	}
@@ -151,8 +151,8 @@ func switchboardPID(dataDir string) (int, bool) {
 	return pid, true
 }
 
-func checkSwitchboardFlags(args []string) error {
-	values, err := FlagValues(args, SwitchboardFlags...)
+func checkServerFlags(args []string) error {
+	values, err := FlagValues(args, ServerFlags...)
 	if err == nil {
 		_, err = TimingFrom(values)
 	}
@@ -175,13 +175,13 @@ func listenTarget(addr string, config Config, getenv func(string) string) (strin
 }
 
 func serverUp(args []string, env Env, dataDir string) int {
-	values, err := FlagValues(args, SwitchboardFlags...)
+	values, err := FlagValues(args, ServerFlags...)
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 2
 	}
-	if pid, running := switchboardPID(dataDir); running {
-		fmt.Fprintf(env.Stdout, "the switchboard is already running (pid %d) at %s\n", pid, HubURL(env))
+	if pid, running := serverPID(dataDir); running {
+		fmt.Fprintf(env.Stdout, "the server is already running (pid %d) at %s\n", pid, HubURL(env))
 		return 0
 	}
 	config, err := ReadConfig(env)
@@ -198,12 +198,12 @@ func serverUp(args []string, env Env, dataDir string) int {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 2
 	}
-	_, flagLines, err := SwitchboardSettings(env, values)
+	_, flagLines, err := ServerSettingsFrom(env, values)
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 1
 	}
-	switchboard, err := findBinary(SwitchboardBinaryName)
+	server, err := findBinary(ServerBinaryName)
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 1
@@ -216,7 +216,7 @@ func serverUp(args []string, env Env, dataDir string) int {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 1
 	}
-	outPath := filepath.Join(dataDir, "switchboard.out")
+	outPath := filepath.Join(dataDir, "server.out")
 	os.Remove(outPath)
 	out, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
@@ -234,7 +234,7 @@ func serverUp(args []string, env Env, dataDir string) int {
 		fmt.Fprintln(env.Stderr, "landline server up:", err)
 		return 1
 	}
-	child := exec.Command(switchboard, args...)
+	child := exec.Command(server, args...)
 	child.Stdout, child.Stderr = out, out
 	child.Stdin = nil
 	child.ExtraFiles = []*os.File{writeEnd}
@@ -257,14 +257,14 @@ func serverUp(args []string, env Env, dataDir string) int {
 		close(exited)
 	}()
 	switch waitForReadiness(readEnd, exited) {
-	case switchboardReady:
+	case serverReady:
 		return upListening(env, Config{Host: host, Port: port}, pid, addr, outPath)
-	case switchboardExited:
+	case serverExited:
 		return upFailed(env, dataDir, outPath, values["--addr"] == "" && exitStatus == ExitCannotListen)
 	}
 	stopSilentChild(child.Process, exited)
 	code := upFailed(env, dataDir, outPath, false)
-	fmt.Fprintln(env.Stderr, silentSwitchboardLine)
+	fmt.Fprintln(env.Stderr, silentServerLine)
 	return code
 }
 
@@ -273,15 +273,15 @@ const (
 	ReadyByte             = '1'
 	readyDescriptorNumber = 3
 	readinessDeadline     = 20 * time.Second
-	silentSwitchboardLine = "The switchboard did not report that it listens within 20 seconds. If landline-switchboard is older than landline, run just install."
+	silentServerLine      = "The server did not report that it listens within 20 seconds. If landline-server is older than landline, run just install."
 )
 
 type readiness int
 
 const (
-	switchboardReady readiness = iota
-	switchboardExited
-	switchboardSilent
+	serverReady readiness = iota
+	serverExited
+	serverSilent
 )
 
 func environmentWithReadyDescriptor(inherited []string, number int) []string {
@@ -316,31 +316,31 @@ func waitForReadiness(pipe *os.File, exited <-chan struct{}) readiness {
 	}
 	for {
 		if hasExited() {
-			return switchboardExited
+			return serverExited
 		}
 		select {
 		case <-exited:
-			return switchboardExited
+			return serverExited
 		case first, open := <-reading:
 			if open && first == ReadyByte && !hasExited() {
-				return switchboardReady
+				return serverReady
 			}
 			reading = nil
 		case <-deadline:
 			if hasExited() {
-				return switchboardExited
+				return serverExited
 			}
-			return switchboardSilent
+			return serverSilent
 		}
 	}
 }
 
 func upListening(env Env, address Config, pid int, addr, outPath string) int {
 	if err := SaveConfig(env, address); err != nil {
-		fmt.Fprintf(env.Stderr, "landline server up: the switchboard is running (pid %d) at http://%s and its address was not saved: %v\n", pid, addr, err)
+		fmt.Fprintf(env.Stderr, "landline server up: the server is running (pid %d) at http://%s and its address was not saved: %v\n", pid, addr, err)
 		return 1
 	}
-	fmt.Fprintf(env.Stdout, "the switchboard is running (pid %d) at http://%s. Its output is in %s\n", pid, addr, outPath)
+	fmt.Fprintf(env.Stdout, "the server is running (pid %d) at http://%s. Its output is in %s\n", pid, addr, outPath)
 	return 0
 }
 
@@ -356,12 +356,12 @@ func stopSilentChild(process *os.Process, exited <-chan struct{}) {
 
 func upFailed(env Env, dataDir, outPath string, savedAddressTaken bool) int {
 	raw, _ := os.ReadFile(outPath)
-	if _, running := switchboardPID(dataDir); !running {
+	if _, running := serverPID(dataDir); !running {
 		os.Remove(pidFile(dataDir))
 	}
-	fmt.Fprintf(env.Stderr, "the switchboard did not start:\n%s", printableLines(string(raw)))
+	fmt.Fprintf(env.Stderr, "the server did not start:\n%s", printableLines(string(raw)))
 	if savedAddressTaken {
-		fmt.Fprintf(env.Stderr, "The address comes from %s. If it names a switchboard on another machine, edit host and port there to run one here, or pass --addr host:port.\n", configPath(env))
+		fmt.Fprintf(env.Stderr, "The address comes from %s. If it names a server on another machine, edit host and port there to run one here, or pass --addr host:port.\n", configPath(env))
 	}
 	return 1
 }
@@ -373,36 +373,36 @@ func printLines(env Env, lines []string) {
 }
 
 func serverDown(env Env, dataDir string) int {
-	pid, running := switchboardPID(dataDir)
+	pid, running := serverPID(dataDir)
 	if !running {
 		os.Remove(pidFile(dataDir))
-		fmt.Fprintln(env.Stdout, "no switchboard is running")
+		fmt.Fprintln(env.Stdout, "no server is running")
 		return 0
 	}
 	syscall.Kill(pid, syscall.SIGTERM)
 	for i := 0; i < 60; i++ {
 		if syscall.Kill(pid, 0) != nil {
 			os.Remove(pidFile(dataDir))
-			fmt.Fprintln(env.Stdout, "the switchboard stopped")
+			fmt.Fprintln(env.Stdout, "the server stopped")
 			return 0
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	fmt.Fprintf(env.Stderr, "the switchboard (pid %d) did not stop\n", pid)
+	fmt.Fprintf(env.Stderr, "the server (pid %d) did not stop\n", pid)
 	return 1
 }
 
 func serverRestart(args []string, env Env, dataDir string) int {
-	if err := checkSwitchboardFlags(args); err != nil {
+	if err := checkServerFlags(args); err != nil {
 		fmt.Fprintln(env.Stderr, "landline server restart:", err)
 		return 2
 	}
-	values, _ := FlagValues(args, SwitchboardFlags...)
-	if _, _, err := SwitchboardSettings(env, values); err != nil {
+	values, _ := FlagValues(args, ServerFlags...)
+	if _, _, err := ServerSettingsFrom(env, values); err != nil {
 		fmt.Fprintln(env.Stderr, "landline server restart:", err)
 		return 1
 	}
-	if _, err := findBinary(SwitchboardBinaryName); err != nil {
+	if _, err := findBinary(ServerBinaryName); err != nil {
 		fmt.Fprintln(env.Stderr, "landline server restart:", err)
 		return 1
 	}
@@ -413,11 +413,11 @@ func serverRestart(args []string, env Env, dataDir string) int {
 }
 
 func serverStatus(env Env, dataDir string) int {
-	if pid, running := switchboardPID(dataDir); running {
-		fmt.Fprintf(env.Stdout, "the switchboard is running (pid %d) at %s\n", pid, HubURL(env))
+	if pid, running := serverPID(dataDir); running {
+		fmt.Fprintf(env.Stdout, "the server is running (pid %d) at %s\n", pid, HubURL(env))
 		return 0
 	}
-	fmt.Fprintf(env.Stdout, "no switchboard is running. The saved address is %s\n", HubURL(env))
+	fmt.Fprintf(env.Stdout, "no server is running. The saved address is %s\n", HubURL(env))
 	return 0
 }
 
@@ -430,16 +430,16 @@ func serverInstall(args []string, env Env, dataDir string) int {
 		}
 		load = true
 	}
-	switchboard, err := findBinary(SwitchboardBinaryName)
+	server, err := findBinary(ServerBinaryName)
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "landline server install:", err)
 		return 1
 	}
-	if strings.Contains(switchboard, nixStoreMarker) {
-		fmt.Fprintf(env.Stderr, "landline server install: %s is at a Nix store path that garbage collection can remove. Install it first with nix profile install\n", SwitchboardBinaryName)
+	if strings.Contains(server, nixStoreMarker) {
+		fmt.Fprintf(env.Stderr, "landline server install: %s is at a Nix store path that garbage collection can remove. Install it first with nix profile install\n", ServerBinaryName)
 		return 1
 	}
-	plan, err := PlanServiceInstall(runtime.GOOS, env.Home, switchboard, dataDir, os.Getuid())
+	plan, err := PlanServiceInstall(runtime.GOOS, env.Home, server, dataDir, os.Getuid())
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "landline server install:", err)
 		return 1

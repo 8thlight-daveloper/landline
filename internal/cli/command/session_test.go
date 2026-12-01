@@ -390,25 +390,25 @@ func TestRenewingATokenRemovesTheSessionFileOfTheHandleItReplaced(t *testing.T) 
 	}
 }
 
-func TestTheSessionSaysTheSwitchboardIsNotRunningWhenItCannotConnect(t *testing.T) {
+func TestTheSessionSaysTheServerIsNotRunningWhenItCannotConnect(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
 	srv.Close()
 	s, _ := newSession(t, srv, "0123456789abcdef")
 	_, err := s.Send(model.SendBody{To: "x", Body: "b"})
-	if err == nil || !strings.Contains(err.Error(), "the Landline switchboard is not running at "+url+". Run: landline server up") {
+	if err == nil || !strings.Contains(err.Error(), "the Landline server is not running at "+url+". Run: landline server up") {
 		t.Fatalf("%v", err)
 	}
 }
 
-func TestTheSessionSaysThereIsNoSwitchboardCredential(t *testing.T) {
+func TestTheSessionSaysThereIsNoServerCredential(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
 	s, _ := newSession(t, srv, "")
 	_, err := s.Send(model.SendBody{To: "x", Body: "b"})
-	if err == nil || !strings.Contains(err.Error(), "there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET") {
+	if err == nil || !strings.Contains(err.Error(), "there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -481,7 +481,7 @@ func TestARenewalReadsTheSavedSecretAgainAfterItWasRotated(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	host, port, _ := splitSwitchboardAddress(srv.URL)
+	host, port, _ := splitServerAddress(srv.URL)
 	env := Env{ConfigDir: dir, Host: "mac", Getenv: func(string) string { return "" }}
 	if err := SaveConfig(env, Config{Host: host, Port: port, Secret: "old-secret-0123456789"}); err != nil {
 		t.Fatal(err)

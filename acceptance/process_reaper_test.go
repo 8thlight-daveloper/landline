@@ -27,7 +27,7 @@ const (
 	reaperChildDeadline         = 90 * time.Second
 )
 
-var reaperChildLine = regexp.MustCompile(`child switchboard=(\d+) folder=(\S+) reaper=(\d+)`)
+var reaperChildLine = regexp.MustCompile(`child server=(\d+) folder=(\S+) reaper=(\d+)`)
 
 func TestReaperChild(t *testing.T) {
 	mode := os.Getenv(reaperChildModeVariable)
@@ -40,23 +40,23 @@ func TestReaperChild(t *testing.T) {
 	source := os.Getenv(reaperChildBinariesVariable)
 	dir := t.TempDir()
 	bin := copyBinary(t, filepath.Join(source, landlineName), dir)
-	copyBinary(t, filepath.Join(source, switchboardName), dir)
+	copyBinary(t, filepath.Join(source, serverName), dir)
 	home := t.TempDir()
 	env := isolatedEnv(home)
 	var pid int
 	if mode == reaperChildHoldsDirectly {
-		pid = startChildSwitchboardDirectly(t, switchboardOf(bin), env, home)
+		pid = startChildServerDirectly(t, serverOf(bin), env, home)
 	} else {
-		pid = startChildSwitchboardThroughServerUp(t, bin, env, home, mode == reaperChildHolds)
+		pid = startChildServerThroughServerUp(t, bin, env, home, mode == reaperChildHolds)
 	}
 	run := reaper.Current()
-	fmt.Printf("child switchboard=%d folder=%s reaper=%d\n", pid, run.Folder(), run.ReaperPID())
+	fmt.Printf("child server=%d folder=%s reaper=%d\n", pid, run.Folder(), run.ReaperPID())
 	if mode != reaperChildLeaks {
 		io.Copy(io.Discard, os.Stdin)
 	}
 }
 
-func startChildSwitchboardThroughServerUp(t *testing.T, bin string, env []string, home string, stopsAtTheEnd bool) int {
+func startChildServerThroughServerUp(t *testing.T, bin string, env []string, home string, stopsAtTheEnd bool) int {
 	t.Helper()
 	out, err := runIn(t, bin, env, home, "server", "up", "--addr", freeAddr(t))
 	if err != nil {
@@ -73,9 +73,9 @@ func startChildSwitchboardThroughServerUp(t *testing.T, bin string, env []string
 	return pid
 }
 
-func startChildSwitchboardDirectly(t *testing.T, switchboard string, env []string, home string) int {
+func startChildServerDirectly(t *testing.T, server string, env []string, home string) int {
 	t.Helper()
-	cmd := exec.Command(switchboard, "--addr", freeAddr(t), "--log", filepath.Join(home, "log.jsonl"))
+	cmd := exec.Command(server, "--addr", freeAddr(t), "--log", filepath.Join(home, "log.jsonl"))
 	cmd.Env = withEnv(env, "LANDLINE_SECRET="+secret)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -95,14 +95,14 @@ func withPathFirst(dir string) reaperChildOption {
 }
 
 type reaperChild struct {
-	t           *testing.T
-	cmd         *exec.Cmd
-	stdin       io.WriteCloser
-	output      *syncBuffer
-	exited      chan struct{}
-	switchboard int
-	folder      string
-	reaper      int
+	t      *testing.T
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	output *syncBuffer
+	exited chan struct{}
+	server int
+	folder string
+	reaper int
 }
 
 func startReaperChild(t *testing.T, mode string, options ...reaperChildOption) *reaperChild {
@@ -139,18 +139,18 @@ func startReaperChild(t *testing.T, mode string, options ...reaperChildOption) *
 	deadline := time.Now().Add(reaperChildDeadline)
 	for {
 		if match := reaperChildLine.FindStringSubmatch(c.output.String()); match != nil {
-			c.switchboard, _ = strconv.Atoi(match[1])
+			c.server, _ = strconv.Atoi(match[1])
 			c.folder = match[2]
 			c.reaper, _ = strconv.Atoi(match[3])
 			return c
 		}
 		select {
 		case <-c.exited:
-			t.Fatalf("the child test process ended before it started a switchboard:\n%s", c.output.String())
+			t.Fatalf("the child test process ended before it started a server:\n%s", c.output.String())
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the child test process started no switchboard:\n%s", c.output.String())
+			t.Fatalf("the child test process started no server:\n%s", c.output.String())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -212,19 +212,19 @@ func diesWithin(pid int, limit time.Duration) bool {
 func requireOrphanedToInit(t *testing.T, pid int) {
 	t.Helper()
 	if parent := processParent(pid); parent != 1 && processAlive(parent) {
-		t.Skipf("the orphaned switchboard %d was adopted by pid %d and not pid 1, so the sweep's parent rule does not apply on this system", pid, parent)
+		t.Skipf("the orphaned server %d was adopted by pid %d and not pid 1, so the sweep's parent rule does not apply on this system", pid, parent)
 	}
 }
 
-func TestASwitchboardStartedByServerUpDiesWithinSecondsWhenItsTestProcessIsKilled(t *testing.T) {
+func TestAServerStartedByServerUpDiesWithinSecondsWhenItsTestProcessIsKilled(t *testing.T) {
 	child := startReaperChild(t, reaperChildHolds)
-	if !processAlive(child.switchboard) {
-		t.Fatalf("the child's switchboard %d is not running", child.switchboard)
+	if !processAlive(child.server) {
+		t.Fatalf("the child's server %d is not running", child.server)
 	}
 	child.kill()
-	if !diesWithin(child.switchboard, reaperDeadline) {
-		syscall.Kill(child.switchboard, syscall.SIGKILL)
-		t.Fatalf("the switchboard %d was still running %s after its test process got SIGKILL", child.switchboard, reaperDeadline)
+	if !diesWithin(child.server, reaperDeadline) {
+		syscall.Kill(child.server, syscall.SIGKILL)
+		t.Fatalf("the server %d was still running %s after its test process got SIGKILL", child.server, reaperDeadline)
 	}
 	if !goneWithin(child.folder, reaperDeadline) {
 		t.Fatalf("the run folder %s was still there %s after its test process got SIGKILL", child.folder, reaperDeadline)
@@ -242,27 +242,27 @@ func goneWithin(path string, limit time.Duration) bool {
 	return false
 }
 
-func TestTheReaperAndTheSweepLeaveTheSwitchboardOfAnotherLiveRunAlone(t *testing.T) {
+func TestTheReaperAndTheSweepLeaveTheServerOfAnotherLiveRunAlone(t *testing.T) {
 	live := startReaperChild(t, reaperChildHolds)
 	doomed := startReaperChild(t, reaperChildHolds)
 	doomed.kill()
-	if !diesWithin(doomed.switchboard, reaperDeadline) {
-		syscall.Kill(doomed.switchboard, syscall.SIGKILL)
-		t.Fatalf("the killed run's switchboard %d was still running", doomed.switchboard)
+	if !diesWithin(doomed.server, reaperDeadline) {
+		syscall.Kill(doomed.server, syscall.SIGKILL)
+		t.Fatalf("the killed run's server %d was still running", doomed.server)
 	}
 	if !diesWithin(doomed.reaper, reaperDeadline) {
 		t.Fatalf("the killed run's reaper %d did not exit", doomed.reaper)
 	}
-	if !processAlive(live.switchboard) {
-		t.Fatalf("the reaper of another run killed the live run's switchboard %d", live.switchboard)
+	if !processAlive(live.server) {
+		t.Fatalf("the reaper of another run killed the live run's server %d", live.server)
 	}
 	runSweepChild(t)
-	if !processAlive(live.switchboard) {
-		t.Fatalf("the sweep killed the live run's switchboard %d", live.switchboard)
+	if !processAlive(live.server) {
+		t.Fatalf("the sweep killed the live run's server %d", live.server)
 	}
 }
 
-func TestALeakedSwitchboardFailsTheRunAndIsNamed(t *testing.T) {
+func TestALeakedServerFailsTheRunAndIsNamed(t *testing.T) {
 	child := startReaperChild(t, reaperChildLeaks)
 	code := child.wait()
 	output := child.output.String()
@@ -270,23 +270,23 @@ func TestALeakedSwitchboardFailsTheRunAndIsNamed(t *testing.T) {
 		t.Fatalf("the leaking child test did not pass on its own:\n%s", output)
 	}
 	if code == 0 {
-		syscall.Kill(child.switchboard, syscall.SIGKILL)
-		t.Fatalf("the run exited 0 though switchboard %d outlived it:\n%s", child.switchboard, output)
+		syscall.Kill(child.server, syscall.SIGKILL)
+		t.Fatalf("the run exited 0 though server %d outlived it:\n%s", child.server, output)
 	}
-	named := fmt.Sprintf("pid %d: ", child.switchboard)
-	if !strings.Contains(output, named+filepath.Dir(child.folder)) || !strings.Contains(output, switchboardName) {
+	named := fmt.Sprintf("pid %d: ", child.server)
+	if !strings.Contains(output, named+filepath.Dir(child.folder)) || !strings.Contains(output, serverName) {
 		t.Errorf("the failure does not name the process %q and its command line:\n%s", named, output)
 	}
-	if !diesWithin(child.switchboard, reaperDeadline) {
-		syscall.Kill(child.switchboard, syscall.SIGKILL)
-		t.Fatalf("the leaked switchboard %d was left running", child.switchboard)
+	if !diesWithin(child.server, reaperDeadline) {
+		syscall.Kill(child.server, syscall.SIGKILL)
+		t.Fatalf("the leaked server %d was left running", child.server)
 	}
 }
 
 func TestTheSweepKillsTheOrphanOfARunWhoseReaperIsGoneAndLeavesOneWhoseReaperIsAlive(t *testing.T) {
 	live := startReaperChild(t, reaperChildHolds)
 	dead := startReaperChild(t, reaperChildHolds)
-	t.Cleanup(func() { syscall.Kill(dead.switchboard, syscall.SIGKILL) })
+	t.Cleanup(func() { syscall.Kill(dead.server, syscall.SIGKILL) })
 	if err := syscall.Kill(dead.reaper, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -295,20 +295,20 @@ func TestTheSweepKillsTheOrphanOfARunWhoseReaperIsGoneAndLeavesOneWhoseReaperIsA
 	}
 	dead.kill()
 	time.Sleep(500 * time.Millisecond)
-	if !processAlive(dead.switchboard) {
-		t.Fatalf("the orphan %d died before the sweep, so this test cannot see the sweep work", dead.switchboard)
+	if !processAlive(dead.server) {
+		t.Fatalf("the orphan %d died before the sweep, so this test cannot see the sweep work", dead.server)
 	}
-	requireOrphanedToInit(t, dead.switchboard)
-	requireOrphanedToInit(t, live.switchboard)
+	requireOrphanedToInit(t, dead.server)
+	requireOrphanedToInit(t, live.server)
 	output := runSweepChild(t)
-	if !diesWithin(dead.switchboard, reaperDeadline) {
-		t.Fatalf("the sweep left the orphan %d of a run whose reaper is gone:\n%s", dead.switchboard, output)
+	if !diesWithin(dead.server, reaperDeadline) {
+		t.Fatalf("the sweep left the orphan %d of a run whose reaper is gone:\n%s", dead.server, output)
 	}
-	if !strings.Contains(output, fmt.Sprintf("killed pid %d,", dead.switchboard)) {
-		t.Errorf("the sweep did not say it killed %d:\n%s", dead.switchboard, output)
+	if !strings.Contains(output, fmt.Sprintf("killed pid %d,", dead.server)) {
+		t.Errorf("the sweep did not say it killed %d:\n%s", dead.server, output)
 	}
-	if !processAlive(live.switchboard) {
-		t.Fatalf("the sweep killed the switchboard %d of a run whose reaper is alive", live.switchboard)
+	if !processAlive(live.server) {
+		t.Fatalf("the sweep killed the server %d of a run whose reaper is alive", live.server)
 	}
 }
 
@@ -324,28 +324,28 @@ func (c *reaperChild) signalGroup(signal syscall.Signal) {
 	c.wait()
 }
 
-func TestASwitchboardDiesWithinSecondsWhenItsTestProcessGroupGetsCtrlC(t *testing.T) {
+func TestAServerDiesWithinSecondsWhenItsTestProcessGroupGetsCtrlC(t *testing.T) {
 	child := startReaperChild(t, reaperChildHolds, inItsOwnProcessGroup)
 	child.signalGroup(syscall.SIGINT)
-	if !diesWithin(child.switchboard, reaperDeadline) {
-		syscall.Kill(child.switchboard, syscall.SIGKILL)
-		t.Fatalf("the switchboard %d was still running %s after its test process group got SIGINT", child.switchboard, reaperDeadline)
+	if !diesWithin(child.server, reaperDeadline) {
+		syscall.Kill(child.server, syscall.SIGKILL)
+		t.Fatalf("the server %d was still running %s after its test process group got SIGINT", child.server, reaperDeadline)
 	}
 }
 
-func TestASwitchboardDiesWithinSecondsWhenItsTestProcessGroupGetsSIGKILL(t *testing.T) {
+func TestAServerDiesWithinSecondsWhenItsTestProcessGroupGetsSIGKILL(t *testing.T) {
 	child := startReaperChild(t, reaperChildHolds, inItsOwnProcessGroup)
 	child.signalGroup(syscall.SIGKILL)
-	if !diesWithin(child.switchboard, reaperDeadline) {
-		syscall.Kill(child.switchboard, syscall.SIGKILL)
-		t.Fatalf("the switchboard %d was still running %s after its test process group got SIGKILL", child.switchboard, reaperDeadline)
+	if !diesWithin(child.server, reaperDeadline) {
+		syscall.Kill(child.server, syscall.SIGKILL)
+		t.Fatalf("the server %d was still running %s after its test process group got SIGKILL", child.server, reaperDeadline)
 	}
 }
 
 func TestTheSweepLeavesAProcessOfARunWhoseReaperIsGoneWhileItsParentIsAlive(t *testing.T) {
 	child := startReaperChild(t, reaperChildHoldsDirectly)
-	if parent := processParent(child.switchboard); parent != child.cmd.Process.Pid {
-		t.Fatalf("the switchboard's parent is %d, want the child test process %d", parent, child.cmd.Process.Pid)
+	if parent := processParent(child.server); parent != child.cmd.Process.Pid {
+		t.Fatalf("the server's parent is %d, want the child test process %d", parent, child.cmd.Process.Pid)
 	}
 	if err := syscall.Kill(child.reaper, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
@@ -354,14 +354,14 @@ func TestTheSweepLeavesAProcessOfARunWhoseReaperIsGoneWhileItsParentIsAlive(t *t
 		t.Fatalf("the reaper %d did not die", child.reaper)
 	}
 	output := runSweepChild(t)
-	if !processAlive(child.switchboard) {
-		t.Fatalf("the sweep killed the switchboard %d though its parent, the child test process, is alive:\n%s", child.switchboard, output)
+	if !processAlive(child.server) {
+		t.Fatalf("the sweep killed the server %d though its parent, the child test process, is alive:\n%s", child.server, output)
 	}
 }
 
 func TestTheSweepKillsTheOrphanOfARunWhoseFolderIsGone(t *testing.T) {
 	dead := startReaperChild(t, reaperChildHolds)
-	t.Cleanup(func() { syscall.Kill(dead.switchboard, syscall.SIGKILL) })
+	t.Cleanup(func() { syscall.Kill(dead.server, syscall.SIGKILL) })
 	if err := syscall.Kill(dead.reaper, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -372,13 +372,13 @@ func TestTheSweepKillsTheOrphanOfARunWhoseFolderIsGone(t *testing.T) {
 	if err := os.RemoveAll(dead.folder); err != nil {
 		t.Fatal(err)
 	}
-	if !processAlive(dead.switchboard) {
-		t.Fatalf("the orphan %d died before the sweep, so this test cannot see the sweep work", dead.switchboard)
+	if !processAlive(dead.server) {
+		t.Fatalf("the orphan %d died before the sweep, so this test cannot see the sweep work", dead.server)
 	}
-	requireOrphanedToInit(t, dead.switchboard)
+	requireOrphanedToInit(t, dead.server)
 	output := runSweepChild(t)
-	if !diesWithin(dead.switchboard, reaperDeadline) {
-		t.Fatalf("the sweep left the orphan %d of a run whose folder is gone:\n%s", dead.switchboard, output)
+	if !diesWithin(dead.server, reaperDeadline) {
+		t.Fatalf("the sweep left the orphan %d of a run whose folder is gone:\n%s", dead.server, output)
 	}
 }
 

@@ -32,7 +32,7 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
-func switchboardForgot(err error) bool {
+func serverForgot(err error) bool {
 	var refused *client.StatusError
 	return errors.As(err, &refused) && refused.Status == http.StatusNotFound
 }
@@ -128,7 +128,7 @@ func (p process) mcpFrontEnd(channel bool, direct *command.Direct, overrides com
 	return func(in io.Reader, out io.Writer) error {
 		clientVersion := &clientVersionSlot{}
 		options := mcp.Options{
-			Channel: channel, Waker: codex.New(), Notify: command.NotifyToStderr, Gone: switchboardForgot,
+			Channel: channel, Waker: codex.New(), Notify: command.NotifyToStderr, Gone: serverForgot,
 			OpenAgent: p.agentOpener(clientVersion), OpencodeWaker: opencode.New(), SessionGone: sessionGone,
 			Ignored: settings.ignored, AsApplied: settings.asApplied,
 		}

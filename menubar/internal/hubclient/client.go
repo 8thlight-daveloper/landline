@@ -22,13 +22,13 @@ const (
 	maxResponseBytes = 8 << 20
 )
 
-var ErrControlSecret = errors.New("the switchboard secret contains a control character")
+var ErrControlSecret = errors.New("the server secret contains a control character")
 
 type CredentialProblem struct{ Text string }
 
 func (p CredentialProblem) Error() string { return p.Text }
 
-var ErrNoSecret error = CredentialProblem{"there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"}
+var ErrNoSecret error = CredentialProblem{"there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"}
 
 type Client struct {
 	address string
@@ -128,11 +128,11 @@ func (c *Client) Agents() ([]Agent, error) {
 		return nil, err
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("the switchboard answered %d to the agent list", status)
+		return nil, fmt.Errorf("the server answered %d to the agent list", status)
 	}
 	var agents []Agent
 	if err := json.Unmarshal(raw, &agents); err != nil {
-		return nil, errors.New("the switchboard answered the agent list with something that is not JSON agents")
+		return nil, errors.New("the server answered the agent list with something that is not JSON agents")
 	}
 	return agents, nil
 }
@@ -210,7 +210,7 @@ func (c *Client) registerOnce() (string, bool, error) {
 	body, _ := json.Marshal(map[string]string{"kind": "menubar"})
 	req, err := http.NewRequest(http.MethodPost, address+"/v1/observers", bytes.NewReader(body))
 	if err != nil {
-		return "", false, errors.New("the switchboard address is not valid")
+		return "", false, errors.New("the server address is not valid")
 	}
 	if credential.Key != nil {
 		req.Header.Set("Authorization", signedHeader(credential.Machine, credential.Key, http.MethodPost, "/v1/observers", body, time.Now()))
@@ -227,15 +227,15 @@ func (c *Client) registerOnce() (string, bool, error) {
 		refusal := machineRefusalIn(raw)
 		return "", !refusal.clock, KeyRefusal{Text: refusal.advice(), Reason: refusal.reason(), ClockDifference: refusal.clockDifference}
 	case status == http.StatusUnauthorized:
-		return "", false, errors.New("the switchboard refused the switchboard secret")
+		return "", false, errors.New("the server refused the server secret")
 	case status != http.StatusOK:
-		return "", false, fmt.Errorf("the switchboard answered %d to observer registration", status)
+		return "", false, fmt.Errorf("the server answered %d to observer registration", status)
 	}
 	var answer struct {
 		Token string `json:"token"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil || answer.Token == "" {
-		return "", false, errors.New("the switchboard answered observer registration without a token")
+		return "", false, errors.New("the server answered observer registration without a token")
 	}
 	c.mu.Lock()
 	if c.address == address {
@@ -248,7 +248,7 @@ func (c *Client) registerOnce() (string, bool, error) {
 type RedirectError struct{ Address string }
 
 func (e RedirectError) Error() string {
-	return "the switchboard at " + e.Address + " answered with a redirect, which Landline does not follow"
+	return "the server at " + e.Address + " answered with a redirect, which Landline does not follow"
 }
 
 type KeyRefusal struct {
@@ -294,9 +294,9 @@ func (r machineRefusal) advice() string {
 		if r.clockDifference < 0 {
 			seconds, direction = uint64(-r.clockDifference), "behind"
 		}
-		return fmt.Sprintf("the clock of this machine runs %d seconds %s the switchboard's. Set the clock", seconds, direction)
+		return fmt.Sprintf("the clock of this machine runs %d seconds %s the server's. Set the clock", seconds, direction)
 	}
-	generic := "the switchboard refused this machine's key. The shared secret may have been rotated, this machine may have been revoked, or its clock may run behind the switchboard's. If the refusal persists, run landline server join <host:port> --code <code> to join again"
+	generic := "the server refused this machine's key. The shared secret may have been rotated, this machine may have been revoked, or its clock may run behind the server's. If the refusal persists, run landline server join <host:port> --code <code> to join again"
 	if r.message == "" {
 		return generic
 	}
@@ -306,7 +306,7 @@ func (r machineRefusal) advice() string {
 func (c *Client) get(path, token string) ([]byte, int, error) {
 	req, err := http.NewRequest(http.MethodGet, c.Address()+path, nil)
 	if err != nil {
-		return nil, 0, errors.New("the switchboard address is not valid")
+		return nil, 0, errors.New("the server address is not valid")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	return c.do(req)
@@ -319,7 +319,7 @@ func (c *Client) do(req *http.Request) ([]byte, int, error) {
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		return nil, 0, errors.New(clean.Text(fmt.Sprintf("cannot reach the switchboard at %s: %v", req.URL.Scheme+"://"+req.URL.Host, err)))
+		return nil, 0, errors.New(clean.Text(fmt.Sprintf("cannot reach the server at %s: %v", req.URL.Scheme+"://"+req.URL.Host, err)))
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
@@ -327,10 +327,10 @@ func (c *Client) do(req *http.Request) ([]byte, int, error) {
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, 0, errors.New(clean.Text(fmt.Sprintf("cannot read the answer of the switchboard at %s: %v", req.URL.Scheme+"://"+req.URL.Host, err)))
+		return nil, 0, errors.New(clean.Text(fmt.Sprintf("cannot read the answer of the server at %s: %v", req.URL.Scheme+"://"+req.URL.Host, err)))
 	}
 	if len(raw) > maxResponseBytes {
-		return nil, 0, errors.New("the switchboard answered with more than 8 MiB")
+		return nil, 0, errors.New("the server answered with more than 8 MiB")
 	}
 	return raw, res.StatusCode, nil
 }

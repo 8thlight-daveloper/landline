@@ -28,7 +28,7 @@ func (e *StatusError) Error() string {
 		return e.Refusal.advice(e.Message)
 	}
 	if e.Message == "" {
-		return fmt.Sprintf("the switchboard answered %d", e.Status)
+		return fmt.Sprintf("the server answered %d", e.Status)
 	}
 	return fmt.Sprintf("%s (%d)", e.Message, e.Status)
 }
@@ -56,7 +56,7 @@ func neverFollow(*nethttp.Request, []*nethttp.Request) error { return nethttp.Er
 type RedirectError struct{ Address string }
 
 func (e *RedirectError) Error() string {
-	return "the switchboard at " + e.Address + " answered with a redirect, which Landline does not follow"
+	return "the server at " + e.Address + " answered with a redirect, which Landline does not follow"
 }
 
 func redirected(resp *nethttp.Response) error {
@@ -220,7 +220,7 @@ func (c *Client) Stream(ctx context.Context, handle func(model.Delivery)) error 
 			if event == "delivery" && len(data) > 0 {
 				var delivery model.Delivery
 				if err := json.Unmarshal([]byte(strings.Join(data, "\n")), &delivery); err != nil {
-					return fmt.Errorf("the switchboard sent a delivery that is not valid JSON: %w", err)
+					return fmt.Errorf("the server sent a delivery that is not valid JSON: %w", err)
 				}
 				handle(delivery)
 			}

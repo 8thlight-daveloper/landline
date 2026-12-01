@@ -12,7 +12,7 @@ import (
 const (
 	firstReadyNumber   = 3
 	lastReadyNumber    = 999
-	ignoredReadyReason = command.ReadyVariable + " is not an open pipe that the switchboard can write to, so it is ignored"
+	ignoredReadyReason = command.ReadyVariable + " is not an open pipe that the server can write to, so it is ignored"
 )
 
 var readyNumberShape = regexp.MustCompile(`^[1-9][0-9]{0,2}$`)

@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-const noCredentialLine = "No switchboard credential"
+const noCredentialLine = "No server credential"
 
-const noCredentialMessage = "there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
+const noCredentialMessage = "there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
 
 func writeConfigWithoutSecret(t *testing.T, home, address, extraLines string) {
 	t.Helper()
@@ -42,10 +42,10 @@ func shortHomeOnlyFromConfig(t *testing.T) string {
 	return home
 }
 
-func TestTheMenuNamesTheKeyFileWhenItsFirstLineIsNotAMachineKeyAndDoesNotCallTheSwitchboardUnreachable(t *testing.T) {
+func TestTheMenuNamesTheKeyFileWhenItsFirstLineIsNotAMachineKeyAndDoesNotCallTheServerUnreachable(t *testing.T) {
 	home := shortHomeOnlyFromConfig(t)
 	var seen seenAuthorizations
-	server := newSwitchboardAnswering(t, &seen, func(*http.Request) bool { return true })
+	server := newServerAnswering(t, &seen, func(*http.Request) bool { return true })
 	writeConfigWithoutSecret(t, home, server.URL, "machine = \"linux-box\"\n")
 	keyPath := filepath.Join(configDirectory(home), "machine.key")
 	if err := os.WriteFile(keyPath, []byte("not a key\n"), 0o600); err != nil {
@@ -60,7 +60,7 @@ func TestTheMenuNamesTheKeyFileWhenItsFirstLineIsNotAMachineKeyAndDoesNotCallThe
 		t.Errorf("the menu does not name the key file %s:\n%s", keyPath, menu)
 	}
 	if strings.Contains(strings.ToLower(menu), "unreachable") {
-		t.Errorf("the menu calls the switchboard unreachable when the key file is the problem:\n%s", menu)
+		t.Errorf("the menu calls the server unreachable when the key file is the problem:\n%s", menu)
 	}
 	if strings.Contains(menu, "not a key") {
 		t.Errorf("the menu repeats the content of the key file:\n%s", menu)
@@ -70,7 +70,7 @@ func TestTheMenuNamesTheKeyFileWhenItsFirstLineIsNotAMachineKeyAndDoesNotCallThe
 func TestTheMenuShowsTheShortNoCredentialStateLineWhenThereIsNoSecretAndNoKey(t *testing.T) {
 	home := homeOnlyFromConfig(t)
 	var seen seenAuthorizations
-	server := newSwitchboardAnswering(t, &seen, func(*http.Request) bool { return true })
+	server := newServerAnswering(t, &seen, func(*http.Request) bool { return true })
 	writeConfigWithoutSecret(t, home, server.URL, "")
 
 	var out, errs bytes.Buffer
@@ -80,7 +80,7 @@ func TestTheMenuShowsTheShortNoCredentialStateLineWhenThereIsNoSecretAndNoKey(t 
 	if !strings.Contains(menu, "\n"+noCredentialLine+" (disabled)\n") {
 		t.Errorf("the state line is not %q:\n%s", noCredentialLine, menu)
 	}
-	for _, wrong := range []string{noCredentialMessage, "Switchboard unreachable"} {
+	for _, wrong := range []string{noCredentialMessage, "Server unreachable"} {
 		if strings.Contains(menu, wrong) {
 			t.Errorf("the menu shows %q, want only the short line %q:\n%s", wrong, noCredentialLine, menu)
 		}

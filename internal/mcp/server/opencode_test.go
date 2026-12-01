@@ -329,7 +329,7 @@ func TestTheCodexPathsAreRefusedUnderOpencode(t *testing.T) {
 		}
 	}
 	if len(hub.attached) != 0 {
-		t.Fatalf("a refused Codex register reached the switchboard: %+v", hub.attached)
+		t.Fatalf("a refused Codex register reached the server: %+v", hub.attached)
 	}
 	h.callText(4, sessionAlpha, "landline_agents", `{}`)
 	close(gate)

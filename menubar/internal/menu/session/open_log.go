@@ -12,7 +12,7 @@ type LogOpener interface {
 }
 
 func LogPath(home string) string {
-	return filepath.Join(home, ".local", "share", "landline", "switchboard.out")
+	return filepath.Join(home, ".local", "share", "landline", "server.out")
 }
 
 func LogExists(path string) bool {

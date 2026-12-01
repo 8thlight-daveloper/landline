@@ -58,7 +58,7 @@ func TestWhenTheCredentialCannotBeReadAgainTheErrorNamesTheKeyFileAndTheHeldSecr
 	if err == nil || !strings.Contains(err.Error(), keyPath) {
 		t.Errorf("after a malformed machine.key appeared: %v, want an error that names %s", err, keyPath)
 	}
-	if err != nil && strings.Contains(err.Error(), "there is no switchboard credential") {
+	if err != nil && strings.Contains(err.Error(), "there is no server credential") {
 		t.Errorf("a malformed key is reported as no credential: %v", err)
 	}
 	if got := registrations.Load(); got != 1 {

@@ -26,7 +26,7 @@ const (
 	machineScheme        = "Landline-Machine"
 	maxRedeemBytes       = 4096
 	inviteRetries        = 10
-	machineRefusal       = "missing or wrong switchboard secret or machine signature"
+	machineRefusal       = "missing or wrong server secret or machine signature"
 	defaultInviteTimeout = 5 * time.Minute
 	defaultWindow        = 5 * time.Second
 )
@@ -105,7 +105,7 @@ func CarryOverMachines(current, former string) (string, error) {
 	case errors.Is(formerErr, os.ErrNotExist):
 		return "", nil
 	case !errors.Is(currentErr, os.ErrNotExist):
-		return fmt.Sprintf("%s is no longer read, because the switchboard reads %s. You may delete %s", former, current, former), nil
+		return fmt.Sprintf("%s is no longer read, because the server reads %s. You may delete %s", former, current, former), nil
 	}
 	machines, err := readMachines(former)
 	if err != nil {
@@ -156,7 +156,7 @@ func LockDataDirectory(path string) (DataDirectoryLock, error) {
 	}
 	if err := lockPastBriefProbes(file); err != nil {
 		file.Close()
-		return DataDirectoryLock{}, fmt.Errorf("another switchboard is running on this machine, because it holds %s", path)
+		return DataDirectoryLock{}, fmt.Errorf("another server is running on this machine, because it holds %s", path)
 	}
 	if err := writeProcessID(file); err != nil {
 		file.Close()

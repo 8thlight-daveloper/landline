@@ -17,7 +17,7 @@ import (
 	client "github.com/8thlight-daveloper/landline/internal/client/http"
 )
 
-const NoCredentialMessage = "there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
+const NoCredentialMessage = "there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
 
 func machineKeyPath(env Env) string { return filepath.Join(env.ConfigDir, "machine.key") }
 

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-var SwitchboardFlags = []string{"--addr", "--log", "--host", "--keepalive", "--delivery-timeout", "--grace", "--invite-lifetime", "--signature-window"}
+var ServerFlags = []string{"--addr", "--log", "--host", "--keepalive", "--delivery-timeout", "--grace", "--invite-lifetime", "--signature-window"}
 
 func FlagValues(args []string, allowed ...string) (map[string]string, error) {
 	values := map[string]string{}

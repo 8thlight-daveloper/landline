@@ -100,7 +100,7 @@ func comparableLog(env Env, path string) string {
 	return filepath.Clean(path)
 }
 
-func SwitchboardSettings(env Env, values map[string]string) (ServerSettings, []string, error) {
+func ServerSettingsFrom(env Env, values map[string]string) (ServerSettings, []string, error) {
 	table, err := readServerTable(env)
 	if err != nil {
 		return ServerSettings{}, nil, err
@@ -122,7 +122,7 @@ func SwitchboardSettings(env Env, values map[string]string) (ServerSettings, []s
 		}
 	}
 	if flag, set := values["--host"]; set && flag != env.Host {
-		lines = append(lines, "--host "+printableLine(flag)+" is not this machine's host name, and config.toml has no key for it. landline server restart and the menu bar start the switchboard without it")
+		lines = append(lines, "--host "+printableLine(flag)+" is not this machine's host name, and config.toml has no key for it. landline server restart and the menu bar start the server without it")
 	}
 	for _, timing := range timingSettings {
 		if _, set := values["--"+timing.key]; !set {

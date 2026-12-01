@@ -16,7 +16,7 @@ import (
 	"github.com/8thlight-daveloper/landline/internal/model"
 )
 
-func TestDescribeAnswersWithoutCallingTheSwitchboard(t *testing.T) {
+func TestDescribeAnswersWithoutCallingTheServer(t *testing.T) {
 	r := newRig(t, setup{})
 	m := r.call(1, "landline/describe", nil)
 	if m.Error != nil {
@@ -120,7 +120,7 @@ func TestARequestBeforeHelloSucceedsGetsNotReachedYet(t *testing.T) {
 	r := newRig(t, setup{})
 	for i, method := range []string{"landline/send", "landline/agents", "landline/status", "landline/report"} {
 		m := r.call(10+i, method, map[string]any{})
-		if errorCode(t, m) != -32002 || m.Error.Message != "this session has not reached the Landline switchboard yet" {
+		if errorCode(t, m) != -32002 || m.Error.Message != "this session has not reached the Landline server yet" {
 			t.Fatalf("%s before hello: %+v", method, *m.Error)
 		}
 	}
@@ -368,7 +368,7 @@ func TestSendAgentsAndStatusMapToTheSession(t *testing.T) {
 	}
 }
 
-func TestASwitchboardRefusalIsMinus32003WithItsText(t *testing.T) {
+func TestAServerRefusalIsMinus32003WithItsText(t *testing.T) {
 	session := &fakeSession{result: model.BridgeHello{ID: "a3f9"}, sendErr: &model.SessionError{Failure: model.SessionRefused, Text: "b7c1 is not connected"}}
 	r := newRig(t, setup{session: session})
 	r.hello()

@@ -149,7 +149,7 @@ func cleaned(text string) string {
 
 type fakeRequest struct{ method, path, authorization, body string }
 
-type fakeSwitchboard struct {
+type fakeServer struct {
 	t           *testing.T
 	url         string
 	mu          sync.Mutex
@@ -180,13 +180,13 @@ func fakeBuild(version, commit, date string) map[string]string {
 	return map[string]string{"version": version, "commit": commit, "date": date}
 }
 
-func newFakeSwitchboard(t *testing.T, host string, agents any, buildStatus int, buildBody any) *fakeSwitchboard {
+func newFakeServer(t *testing.T, host string, agents any, buildStatus int, buildBody any) *fakeServer {
 	t.Helper()
 	listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSwitchboard{t: t, agents: agents, buildStatus: buildStatus, buildBody: buildBody}
+	f := &fakeServer{t: t, agents: agents, buildStatus: buildStatus, buildBody: buildBody}
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	f.url = "http://" + net.JoinHostPort(host, port)
 	server := &http.Server{Handler: http.HandlerFunc(f.serve)}
@@ -195,7 +195,7 @@ func newFakeSwitchboard(t *testing.T, host string, agents any, buildStatus int, 
 	return f
 }
 
-func (f *fakeSwitchboard) tokenIsLive(authorization string) bool {
+func (f *fakeServer) tokenIsLive(authorization string) bool {
 	var n int
 	if _, err := fmt.Sscanf(authorization, "Bearer observer-token-%d", &n); err != nil || n < 1 || n > f.issued {
 		return false
@@ -203,7 +203,7 @@ func (f *fakeSwitchboard) tokenIsLive(authorization string) bool {
 	return !(f.staleFirst && n == 1)
 }
 
-func (f *fakeSwitchboard) serve(w http.ResponseWriter, r *http.Request) {
+func (f *fakeServer) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body bytes.Buffer
@@ -251,13 +251,13 @@ func (f *fakeSwitchboard) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (f *fakeSwitchboard) seen() []fakeRequest {
+func (f *fakeServer) seen() []fakeRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]fakeRequest{}, f.requests...)
 }
 
-func (f *fakeSwitchboard) count(method, path string) int {
+func (f *fakeServer) count(method, path string) int {
 	n := 0
 	for _, each := range f.seen() {
 		if each.method == method && each.path == path {
@@ -267,7 +267,7 @@ func (f *fakeSwitchboard) count(method, path string) int {
 	return n
 }
 
-type switchboardItems struct {
+type serverItems struct {
 	first                string
 	start, stop, restart bool
 	logExists            bool
@@ -297,13 +297,13 @@ func agentRow(title, marker string, fields ...string) []string {
 	return append(lines, "  "+menuSeparator, "  Copy id")
 }
 
-func expectedMenu(icon string, head []string, sb switchboardItems, menubarLine string) string {
+func expectedMenu(icon string, head []string, sb serverItems, menubarLine string) string {
 	lines := []string{"icon: " + icon}
 	lines = append(lines, head...)
 	if len(head) > 0 {
 		lines = append(lines, menuSeparator)
 	}
-	lines = append(lines, "Switchboard")
+	lines = append(lines, "Server")
 	items := []string{
 		sb.first + disabledMark,
 		menuSeparator,
@@ -312,7 +312,7 @@ func expectedMenu(icon string, head []string, sb switchboardItems, menubarLine s
 		enabledOrDisabled("Restart", sb.restart),
 		enabledOrDisabled("Rotate secret…", sb.restart),
 	}
-	if !strings.HasPrefix(sb.first, "Remote switchboard at ") {
+	if !strings.HasPrefix(sb.first, "Remote server at ") {
 		items = append(items, enabledOrDisabled("Open Log", sb.logExists))
 	}
 	items = append(items, menuSeparator, sb.build+disabledMark)
@@ -323,16 +323,16 @@ func expectedMenu(icon string, head []string, sb switchboardItems, menubarLine s
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func unreachableHead() []string { return []string{"Switchboard unreachable" + disabledMark} }
+func unreachableHead() []string { return []string{"Server unreachable" + disabledMark} }
 
 func notFoundLine() string { return "landline not found. Run just install" }
 
-func localSwitchboard(address string, reachable bool, build string) switchboardItems {
+func localServer(address string, reachable bool, build string) serverItems {
 	first := "Not running"
 	if reachable {
 		first = "Running at " + address
 	}
-	return switchboardItems{first: first, start: !reachable, stop: reachable, restart: reachable, build: build}
+	return serverItems{first: first, start: !reachable, stop: reachable, restart: reachable, build: build}
 }
 
 func shortOf(commit string) string {
@@ -353,11 +353,11 @@ func menubarBuildLine(version, commit string) string {
 	return "Menubar " + version + " (" + shortOf(commit) + ")"
 }
 
-func switchboardBuildLine(version, commit string) string {
+func serverBuildLine(version, commit string) string {
 	if commit == "" {
-		return "Switchboard " + version
+		return "Server " + version
 	}
-	return "Switchboard " + version + " (" + shortOf(commit) + ")"
+	return "Server " + version + " (" + shortOf(commit) + ")"
 }
 
 func deadAddress(t *testing.T) string { return "http://" + freeAddr(t) }

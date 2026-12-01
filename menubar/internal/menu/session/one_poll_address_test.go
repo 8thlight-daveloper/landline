@@ -22,12 +22,12 @@ func TestThePollInWhichTheClientSwitchesAddressShowsTheAddressInUse(t *testing.T
 	s.isLocal = func(address string) bool { return address == startupAddress }
 	s.Apply(Observe(&movingSource{address: startupAddress}, true))
 	text := s.Menu().Text()
-	if got := firstLine(s); got != "Remote switchboard at "+adoptedAddress {
+	if got := firstLine(s); got != "Remote server at "+adoptedAddress {
 		t.Errorf("the client moved to %s during this poll's registration, and the menu says %q", adoptedAddress, got)
 	}
 	for _, item := range []string{"Stop", "Restart", "Rotate secret…"} {
 		if !strings.Contains(text, "  "+item+" (disabled)\n") {
-			t.Errorf("%s is enabled for the remote switchboard at %s:\n%s", item, adoptedAddress, text)
+			t.Errorf("%s is enabled for the remote server at %s:\n%s", item, adoptedAddress, text)
 		}
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const translatingSwitchboard = `#!/bin/sh
+const translatingServer = `#!/bin/sh
 output=$(%q "$@" 2>&1)
 status=$?
 printf '%%s\n' "$output" | sed -e 's/cannot listen on/kann nicht lauschen auf/g' -e 's/listening on/lauscht auf/g' >&2
@@ -20,17 +20,17 @@ printf '%%s\n' "$output" | sed -e 's/cannot listen on/kann nicht lauschen auf/g'
 exit $status
 `
 
-func buildRealSwitchboard(t *testing.T) string {
+func buildRealServer(t *testing.T) string {
 	t.Helper()
 	goMod, err := exec.Command("go", "env", "GOMOD").Output()
 	if err != nil {
-		t.Skipf("the go tool is not available to build the switchboard: %v", err)
+		t.Skipf("the go tool is not available to build the server: %v", err)
 	}
-	binary := filepath.Join(t.TempDir(), "landline-switchboard-real")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/landline-switchboard")
+	binary := filepath.Join(t.TempDir(), "landline-server-real")
+	build := exec.Command("go", "build", "-o", binary, "./cmd/landline-server")
 	build.Dir = filepath.Dir(strings.TrimSpace(string(goMod)))
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build the switchboard: %v\n%s", err, out)
+		t.Fatalf("build the server: %v\n%s", err, out)
 	}
 	return binary
 }
@@ -42,10 +42,10 @@ type upRun struct {
 
 func newUpRun(t *testing.T, extraOutput string) *upRun {
 	t.Helper()
-	real := buildRealSwitchboard(t)
+	real := buildRealServer(t)
 	bin, home := t.TempDir(), t.TempDir()
-	wrapper := fmt.Sprintf(translatingSwitchboard, real, extraOutput)
-	if err := os.WriteFile(filepath.Join(bin, SwitchboardBinaryName), []byte(wrapper), 0o755); err != nil {
+	wrapper := fmt.Sprintf(translatingServer, real, extraOutput)
+	if err := os.WriteFile(filepath.Join(bin, ServerBinaryName), []byte(wrapper), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -93,7 +93,7 @@ func freeAddress(t *testing.T) string {
 	return address
 }
 
-func TestUpGivesTheSavedAddressAdviceWhenTheSwitchboardCannotListenWhateverWordsItPrints(t *testing.T) {
+func TestUpGivesTheSavedAddressAdviceWhenTheServerCannotListenWhateverWordsItPrints(t *testing.T) {
 	r := newUpRun(t, "")
 	r.saveAddress(t, listening(t))
 
@@ -103,16 +103,16 @@ func TestUpGivesTheSavedAddressAdviceWhenTheSwitchboardCannotListenWhateverWords
 		t.Fatalf("up exited 0 though the saved address is taken: %s", r.stderr.String())
 	}
 	if strings.Contains(r.stderr.String(), "cannot listen on") {
-		t.Fatalf("the translating switchboard printed the English text: %s", r.stderr.String())
+		t.Fatalf("the translating server printed the English text: %s", r.stderr.String())
 	}
 	if !r.gaveSavedAddressAdvice() {
-		t.Errorf("the switchboard could not listen on the saved address and printed its reason in other words, and up gave no advice about the saved address:\n%s", r.stderr.String())
+		t.Errorf("the server could not listen on the saved address and printed its reason in other words, and up gave no advice about the saved address:\n%s", r.stderr.String())
 	}
 }
 
-func TestUpGivesNoSavedAddressAdviceWhenTheSwitchboardFailsForAnotherReasonAndItsOutputSaysCannotListenOn(t *testing.T) {
+func TestUpGivesNoSavedAddressAdviceWhenTheServerFailsForAnotherReasonAndItsOutputSaysCannotListenOn(t *testing.T) {
 	address := freeAddress(t)
-	r := newUpRun(t, fmt.Sprintf("echo 'landline-switchboard: cannot listen on %s: as a person might write it' >&2", address))
+	r := newUpRun(t, fmt.Sprintf("echo 'landline-server: cannot listen on %s: as a person might write it' >&2", address))
 	r.saveAddress(t, address)
 	blocker := filepath.Join(r.env.Home, "a-file")
 	writeFile(t, r.env.Home, "a-file", "not a folder\n")
@@ -123,9 +123,9 @@ func TestUpGivesNoSavedAddressAdviceWhenTheSwitchboardFailsForAnotherReasonAndIt
 		t.Fatalf("up exited 0 though the log cannot be opened: %s", r.stderr.String())
 	}
 	if !strings.Contains(r.stderr.String(), "cannot listen on") {
-		t.Fatalf("the switchboard output does not hold the misleading text: %s", r.stderr.String())
+		t.Fatalf("the server output does not hold the misleading text: %s", r.stderr.String())
 	}
 	if r.gaveSavedAddressAdvice() {
-		t.Errorf("the switchboard failed because its log cannot be opened, and up blamed the saved address because of the words in the output:\n%s", r.stderr.String())
+		t.Errorf("the server failed because its log cannot be opened, and up blamed the saved address because of the words in the output:\n%s", r.stderr.String())
 	}
 }

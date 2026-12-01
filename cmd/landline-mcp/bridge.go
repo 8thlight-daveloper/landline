@@ -98,9 +98,9 @@ func (p process) bridgeFrontEnd(ignored []string, identityFlagSet bool) selector
 		gate := &streamStartingSession{Session: session}
 		server := bridge.New(gate, wallClock{}, limit, ignored, identityFlagSet)
 		deliveries := runner.New(runner.Options{
-			Switchboard: session,
+			Server:      session,
 			Handle:      server.Deliver,
-			Gone:        switchboardForgot,
+			Gone:        serverForgot,
 			Notify:      command.NotifyToStderr,
 			StreamEnded: server.StreamEnded,
 		})

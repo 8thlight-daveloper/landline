@@ -20,12 +20,12 @@ func TestAfterTheClientAdoptsAnotherAddressTheMenuJudgesLocalityByTheAddressInUs
 
 	s.Apply(Observe(source{address: adoptedAddress}, true))
 	text := s.Menu().Text()
-	if got := firstLine(s); got != "Remote switchboard at "+adoptedAddress {
+	if got := firstLine(s); got != "Remote server at "+adoptedAddress {
 		t.Errorf("the client now talks to %s, and the menu says %q", adoptedAddress, got)
 	}
 	for _, item := range []string{"Start", "Stop", "Restart", "Rotate secret…"} {
 		if !strings.Contains(text, "  "+item+" (disabled)\n") {
-			t.Errorf("%s is enabled for the remote switchboard at %s:\n%s", item, adoptedAddress, text)
+			t.Errorf("%s is enabled for the remote server at %s:\n%s", item, adoptedAddress, text)
 		}
 	}
 	if strings.Contains(text, startupAddress) {

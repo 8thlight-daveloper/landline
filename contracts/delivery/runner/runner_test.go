@@ -26,7 +26,7 @@ type reportCall struct {
 	report model.DeliveryReport
 }
 
-type fakeSwitchboard struct {
+type fakeServer struct {
 	mu        sync.Mutex
 	streams   []stream
 	opened    int
@@ -35,7 +35,7 @@ type fakeSwitchboard struct {
 	held      chan struct{}
 }
 
-func (f *fakeSwitchboard) Deliveries(ctx context.Context, handle func(model.Delivery)) error {
+func (f *fakeServer) Deliveries(ctx context.Context, handle func(model.Delivery)) error {
 	f.mu.Lock()
 	f.opened++
 	var next stream
@@ -50,7 +50,7 @@ func (f *fakeSwitchboard) Deliveries(ctx context.Context, handle func(model.Deli
 	return next(ctx, handle)
 }
 
-func (f *fakeSwitchboard) Report(id string, report model.DeliveryReport) error {
+func (f *fakeServer) Report(id string, report model.DeliveryReport) error {
 	f.mu.Lock()
 	f.reports = append(f.reports, reportCall{id, report})
 	err, held := f.reportErr, f.held
@@ -61,13 +61,13 @@ func (f *fakeSwitchboard) Report(id string, report model.DeliveryReport) error {
 	return err
 }
 
-func (f *fakeSwitchboard) openedCount() int {
+func (f *fakeServer) openedCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.opened
 }
 
-func (f *fakeSwitchboard) reportCalls() []reportCall {
+func (f *fakeServer) reportCalls() []reportCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]reportCall(nil), f.reports...)
@@ -200,7 +200,7 @@ func next(t *testing.T, got chan handled) handled {
 func TestEachDeliveryReachesTheHandlerInOrderWithTheTimeItWasRead(t *testing.T) {
 	t.Parallel()
 	clock := &fakeClock{now: start}
-	switchboard := &fakeSwitchboard{streams: []stream{func(ctx context.Context, handle func(model.Delivery)) error {
+	server := &fakeServer{streams: []stream{func(ctx context.Context, handle func(model.Delivery)) error {
 		handle(message("d-1"))
 		clock.advance(7 * time.Second)
 		handle(challenge("d-2"))
@@ -208,7 +208,7 @@ func TestEachDeliveryReachesTheHandlerInOrderWithTheTimeItWasRead(t *testing.T) 
 		return ctx.Err()
 	}}}
 	handle, got := recorder()
-	begin(t, Options{Switchboard: switchboard, Handle: handle, Now: clock.Now, Sleep: func(time.Duration) {}})
+	begin(t, Options{Server: server, Handle: handle, Now: clock.Now, Sleep: func(time.Duration) {}})
 	first, second := next(t, got), next(t, got)
 	if first.delivery.ID != "d-1" || !first.readAt.Equal(start) {
 		t.Fatalf("first %s at %v", first.delivery.ID, first.readAt)
@@ -226,7 +226,7 @@ func TestTheNextDeliveryIsNotReadUntilTheHandlerReturns(t *testing.T) {
 	release := make(chan struct{})
 	var inHandler, returned atomic.Bool
 	order := make(chan string, 4)
-	switchboard := &fakeSwitchboard{streams: []stream{func(ctx context.Context, handle func(model.Delivery)) error {
+	server := &fakeServer{streams: []stream{func(ctx context.Context, handle func(model.Delivery)) error {
 		handle(message("d-1"))
 		if !returned.Load() {
 			order <- "the stream went on before the handler returned"
@@ -243,7 +243,7 @@ func TestTheNextDeliveryIsNotReadUntilTheHandlerReturns(t *testing.T) {
 			returned.Store(true)
 		}
 	}
-	begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+	begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 	deadline := time.Now().Add(waitFor)
 	for !inHandler.Load() && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
@@ -266,9 +266,9 @@ func TestTheNextDeliveryIsNotReadUntilTheHandlerReturns(t *testing.T) {
 
 func TestReportSendsTheDeliveryIDAndTheReportAsGiven(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"), message("d-2"))}}
+	server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"), message("d-2"))}}
 	handle, got := recorder()
-	begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+	begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 	first, second := next(t, got), next(t, got)
 	if err := second.report(model.DeliveryReport{Error: "busy"}); err != nil {
 		t.Fatal(err)
@@ -276,40 +276,40 @@ func TestReportSendsTheDeliveryIDAndTheReportAsGiven(t *testing.T) {
 	if err := first.report(model.DeliveryReport{OK: true}); err != nil {
 		t.Fatal(err)
 	}
-	calls := switchboard.reportCalls()
+	calls := server.reportCalls()
 	want := []reportCall{{"d-2", model.DeliveryReport{Error: "busy"}}, {"d-1", model.DeliveryReport{OK: true}}}
 	if len(calls) != 2 || calls[0] != want[0] || calls[1] != want[1] {
 		t.Fatalf("reports %+v", calls)
 	}
 }
 
-func TestADeliveryIsReportedOnceAndASecondReportIsAnErrorThatNeverReachesTheSwitchboard(t *testing.T) {
+func TestADeliveryIsReportedOnceAndASecondReportIsAnErrorThatNeverReachesTheServer(t *testing.T) {
 	t.Parallel()
 	for _, firstFails := range []bool{false, true} {
-		switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"))}}
+		server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"))}}
 		if firstFails {
-			switchboard.reportErr = errors.New("connection refused")
+			server.reportErr = errors.New("connection refused")
 		}
 		handle, got := recorder()
-		begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+		begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 		h := next(t, got)
 		h.report(model.DeliveryReport{OK: true})
 		err := h.report(model.DeliveryReport{Error: "again"})
 		if err == nil || errors.Is(err, model.ErrDeliveryGone) {
 			t.Fatalf("first fails %v: a second report answered %v", firstFails, err)
 		}
-		if calls := switchboard.reportCalls(); len(calls) != 1 {
-			t.Fatalf("first fails %v: the switchboard got %d reports", firstFails, len(calls))
+		if calls := server.reportCalls(); len(calls) != 1 {
+			t.Fatalf("first fails %v: the server got %d reports", firstFails, len(calls))
 		}
 	}
 }
 
-func TestReportsCalledTogetherReachTheSwitchboardOnce(t *testing.T) {
+func TestReportsCalledTogetherReachTheServerOnce(t *testing.T) {
 	t.Parallel()
 	held := make(chan struct{})
-	switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"))}, held: held}
+	server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"))}, held: held}
 	handle, got := recorder()
-	begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+	begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 	h := next(t, got)
 	var wait sync.WaitGroup
 	var succeeded atomic.Int32
@@ -325,15 +325,15 @@ func TestReportsCalledTogetherReachTheSwitchboardOnce(t *testing.T) {
 	time.Sleep(quiet)
 	close(held)
 	wait.Wait()
-	if calls := len(switchboard.reportCalls()); calls != 1 || succeeded.Load() != 1 {
-		t.Fatalf("%d reports reached the switchboard and %d succeeded", calls, succeeded.Load())
+	if calls := len(server.reportCalls()); calls != 1 || succeeded.Load() != 1 {
+		t.Fatalf("%d reports reached the server and %d succeeded", calls, succeeded.Load())
 	}
 }
 
-func TestAReportTheSwitchboardNoLongerWantsMatchesErrDeliveryGoneByGoneNotByText(t *testing.T) {
+func TestAReportTheServerNoLongerWantsMatchesErrDeliveryGoneByGoneNotByText(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("no such delivery")
-	notGone := errors.New("404 page not found: the switchboard holds no delivery with that id")
+	notGone := errors.New("404 page not found: the server holds no delivery with that id")
 	for _, c := range []struct {
 		name     string
 		refusal  error
@@ -342,10 +342,10 @@ func TestAReportTheSwitchboardNoLongerWantsMatchesErrDeliveryGoneByGoneNotByText
 		{"gone", gone, true},
 		{"not gone, though its text says 404", notGone, false},
 	} {
-		switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"))}, reportErr: c.refusal}
+		server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"))}, reportErr: c.refusal}
 		handle, got := recorder()
 		begin(t, Options{
-			Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {},
+			Server: server, Handle: handle, Sleep: func(time.Duration) {},
 			Gone: func(err error) bool { return errors.Is(err, gone) },
 		})
 		report := next(t, got).report
@@ -357,18 +357,18 @@ func TestAReportTheSwitchboardNoLongerWantsMatchesErrDeliveryGoneByGoneNotByText
 			t.Fatalf("%s: a second report answered %v", c.name, again)
 		}
 		if !errors.Is(err, c.refusal) || !strings.Contains(err.Error(), c.refusal.Error()) {
-			t.Fatalf("%s: %v lost the switchboard's error", c.name, err)
+			t.Fatalf("%s: %v lost the server's error", c.name, err)
 		}
 	}
 }
 
 func TestWithoutGoneNoReportErrorMatchesErrDeliveryGone(t *testing.T) {
 	t.Parallel()
-	for _, text := range []string{"no such delivery", "404 page not found: the switchboard holds no delivery with that id"} {
+	for _, text := range []string{"no such delivery", "404 page not found: the server holds no delivery with that id"} {
 		refusal := errors.New(text)
-		switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"))}, reportErr: refusal}
+		server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"))}, reportErr: refusal}
 		handle, got := recorder()
-		begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+		begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 		err := next(t, got).report(model.DeliveryReport{OK: true})
 		if !errors.Is(err, refusal) || errors.Is(err, model.ErrDeliveryGone) {
 			t.Fatalf("%q: got %v", text, err)
@@ -378,15 +378,15 @@ func TestWithoutGoneNoReportErrorMatchesErrDeliveryGone(t *testing.T) {
 
 func TestAReportStillWorksAfterRunReturns(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{deliveringThen(nil, message("d-1"))}}
+	server := &fakeServer{streams: []stream{deliveringThen(nil, message("d-1"))}}
 	handle, got := recorder()
-	r := begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: func(time.Duration) {}})
+	r := begin(t, Options{Server: server, Handle: handle, Sleep: func(time.Duration) {}})
 	h := next(t, got)
 	r.stop(t)()
 	if err := h.report(model.DeliveryReport{Error: "the session ended"}); err != nil {
 		t.Fatal(err)
 	}
-	if calls := switchboard.reportCalls(); len(calls) != 1 || calls[0].report.Error != "the session ended" {
+	if calls := server.reportCalls(); len(calls) != 1 || calls[0].report.Error != "the session ended" {
 		t.Fatalf("reports %+v", calls)
 	}
 }
@@ -397,10 +397,10 @@ func TestAStreamErrorIsNotifiedAndRetriedWithDelaysDoublingFromOneSecondCappedAt
 	for i := range streams {
 		streams[i] = failing("stream down")
 	}
-	switchboard := &fakeSwitchboard{streams: streams}
+	server := &fakeServer{streams: streams}
 	slept := newSleeps()
 	notes := make(chan string, 16)
-	begin(t, Options{Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep, Notify: func(s string) { notes <- s }})
+	begin(t, Options{Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep, Notify: func(s string) { notes <- s }})
 	got := slept.take(t, 8)
 	want := []time.Duration{1, 2, 4, 8, 16, 30, 30, 30}
 	for i := range want {
@@ -424,11 +424,11 @@ func TestTheInjectedBackoffSeesAttemptsUpToFiveAndACleanEndIsNotNotified(t *test
 	for i := range streams {
 		streams[i] = deliveringThen(nil)
 	}
-	switchboard := &fakeSwitchboard{streams: streams}
+	server := &fakeServer{streams: streams}
 	slept := newSleeps()
 	notes := make(chan string, 16)
 	begin(t, Options{
-		Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
+		Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
 		Sleep: slept.sleep, Notify: func(s string) { notes <- s },
 		Backoff: func(attempt int) time.Duration { return time.Duration(attempt+1) * time.Millisecond },
 	})
@@ -446,11 +446,11 @@ func TestTheInjectedBackoffSeesAttemptsUpToFiveAndACleanEndIsNotNotified(t *test
 
 func TestADeliveryResetsTheBackoff(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{
+	server := &fakeServer{streams: []stream{
 		failing("a"), failing("b"), deliveringThen(errors.New("c"), message("d-1")), failing("d"),
 	}}
 	slept := newSleeps()
-	begin(t, Options{Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep})
+	begin(t, Options{Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep})
 	got := slept.take(t, 4)
 	want := []time.Duration{1, 2, 1, 2}
 	for i := range want {
@@ -463,14 +463,14 @@ func TestADeliveryResetsTheBackoff(t *testing.T) {
 func TestAStreamThatLastedFiveSecondsByTheClockResetsTheBackoffAndOneThatDidNotDoesNot(t *testing.T) {
 	t.Parallel()
 	clock := &fakeClock{now: start}
-	switchboard := &fakeSwitchboard{streams: []stream{
+	server := &fakeServer{streams: []stream{
 		failing("a"), failing("b"),
 		lasting(clock, 5*time.Second-time.Nanosecond, errors.New("c")),
 		lasting(clock, 5*time.Second, errors.New("d")),
 		failing("e"),
 	}}
 	slept := newSleeps()
-	begin(t, Options{Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep, Now: clock.Now})
+	begin(t, Options{Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: slept.sleep, Now: clock.Now})
 	got := slept.take(t, 5)
 	want := []time.Duration{1, 2, 4, 1, 2}
 	for i := range want {
@@ -482,10 +482,10 @@ func TestAStreamThatLastedFiveSecondsByTheClockResetsTheBackoffAndOneThatDidNotD
 
 func TestStreamEndedIsCalledEachTimeTheStreamEndsBeforeTheNoticeAndTheWait(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{failing("a"), deliveringThen(nil)}}
+	server := &fakeServer{streams: []stream{failing("a"), deliveringThen(nil)}}
 	events := make(chan string, 16)
 	begin(t, Options{
-		Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
+		Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
 		Sleep:       func(time.Duration) { events <- "sleep" },
 		Notify:      func(string) { events <- "notice" },
 		StreamEnded: func() { events <- "ended" },
@@ -507,32 +507,32 @@ func TestStreamEndedIsCalledEachTimeTheStreamEndsBeforeTheNoticeAndTheWait(t *te
 func TestAnEndedContextStopsTheStreamWithNoNoticeNoStreamEndedAndNoReconnect(t *testing.T) {
 	t.Parallel()
 	entered := make(chan struct{})
-	switchboard := &fakeSwitchboard{streams: []stream{func(ctx context.Context, _ func(model.Delivery)) error {
+	server := &fakeServer{streams: []stream{func(ctx context.Context, _ func(model.Delivery)) error {
 		close(entered)
 		<-ctx.Done()
 		return errors.New("stream closed")
 	}}}
 	var notices, ended, slept atomic.Int32
 	r := begin(t, Options{
-		Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
+		Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
 		Sleep:       func(time.Duration) { slept.Add(1) },
 		Notify:      func(string) { notices.Add(1) },
 		StreamEnded: func() { ended.Add(1) },
 	})
 	<-entered
 	r.stop(t)()
-	if switchboard.openedCount() != 1 || notices.Load() != 0 || ended.Load() != 0 || slept.Load() != 0 {
-		t.Fatalf("opened %d, notices %d, ended %d, sleeps %d", switchboard.openedCount(), notices.Load(), ended.Load(), slept.Load())
+	if server.openedCount() != 1 || notices.Load() != 0 || ended.Load() != 0 || slept.Load() != 0 {
+		t.Fatalf("opened %d, notices %d, ended %d, sleeps %d", server.openedCount(), notices.Load(), ended.Load(), slept.Load())
 	}
 }
 
 func TestAContextEndedDuringTheWaitOpensNoNewStream(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{failing("a")}}
+	server := &fakeServer{streams: []stream{failing("a")}}
 	inSleep := make(chan struct{})
 	release := make(chan struct{})
 	r := begin(t, Options{
-		Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
+		Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {},
 		Sleep: func(time.Duration) {
 			close(inSleep)
 			<-release
@@ -546,17 +546,17 @@ func TestAContextEndedDuringTheWaitOpensNoNewStream(t *testing.T) {
 	case <-time.After(waitFor):
 		t.Fatal("Run did not return")
 	}
-	if switchboard.openedCount() != 1 {
-		t.Fatalf("opened %d streams", switchboard.openedCount())
+	if server.openedCount() != 1 {
+		t.Fatalf("opened %d streams", server.openedCount())
 	}
 }
 
 func TestRunWithAnEndedContextOpensNoStream(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{}
+	server := &fakeServer{}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	runner := newImpl(Options{Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: func(time.Duration) {}})
+	runner := newImpl(Options{Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: func(time.Duration) {}})
 	done := make(chan struct{})
 	go func() {
 		runner.Run(ctx)
@@ -567,8 +567,8 @@ func TestRunWithAnEndedContextOpensNoStream(t *testing.T) {
 	case <-time.After(waitFor):
 		t.Fatal("Run did not return")
 	}
-	if switchboard.openedCount() != 0 {
-		t.Fatalf("opened %d streams", switchboard.openedCount())
+	if server.openedCount() != 0 {
+		t.Fatalf("opened %d streams", server.openedCount())
 	}
 }
 
@@ -576,12 +576,12 @@ func TestTheStreamGetsTheRunContext(t *testing.T) {
 	t.Parallel()
 	type key struct{}
 	seen := make(chan any, 1)
-	switchboard := &fakeSwitchboard{streams: []stream{func(ctx context.Context, _ func(model.Delivery)) error {
+	server := &fakeServer{streams: []stream{func(ctx context.Context, _ func(model.Delivery)) error {
 		seen <- ctx.Value(key{})
 		<-ctx.Done()
 		return ctx.Err()
 	}}}
-	beginWith(t, context.WithValue(context.Background(), key{}, "run"), Options{Switchboard: switchboard, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: func(time.Duration) {}})
+	beginWith(t, context.WithValue(context.Background(), key{}, "run"), Options{Server: server, Handle: func(model.Delivery, time.Time, func(model.DeliveryReport) error) {}, Sleep: func(time.Duration) {}})
 	select {
 	case v := <-seen:
 		if v != "run" {
@@ -594,10 +594,10 @@ func TestTheStreamGetsTheRunContext(t *testing.T) {
 
 func TestOptionalHooksMayBeLeftOut(t *testing.T) {
 	t.Parallel()
-	switchboard := &fakeSwitchboard{streams: []stream{failing("a"), deliveringThen(nil, message("d-1"))}, reportErr: errors.New("no such delivery")}
+	server := &fakeServer{streams: []stream{failing("a"), deliveringThen(nil, message("d-1"))}, reportErr: errors.New("no such delivery")}
 	handle, got := recorder()
 	slept := newSleeps()
-	begin(t, Options{Switchboard: switchboard, Handle: handle, Sleep: slept.sleep})
+	begin(t, Options{Server: server, Handle: handle, Sleep: slept.sleep})
 	slept.take(t, 1)
 	h := next(t, got)
 	if h.readAt.IsZero() || time.Since(h.readAt) > time.Minute || time.Until(h.readAt) > time.Minute {

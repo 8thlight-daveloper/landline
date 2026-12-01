@@ -52,7 +52,7 @@ func TestAfterEveryCredentialIsRemovedTheNextRegistrationIsNotSignedWithTheCache
 	if got := signed.Load(); got != 1 {
 		t.Errorf("after the key and every other credential were removed, the client signed %d more registrations with the key it had cached", got-1)
 	}
-	if err == nil || !strings.Contains(err.Error(), "there is no switchboard credential") {
+	if err == nil || !strings.Contains(err.Error(), "there is no server credential") {
 		t.Errorf("after every credential was removed: %v, want the result for no credential", err)
 	}
 }

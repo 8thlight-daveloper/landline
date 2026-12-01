@@ -29,12 +29,12 @@ Records: 0220
 
 ### C2. Clean text that came from outside before a person sees it
 
-A program never shows a person text it received from another program as it came. That covers text from the switchboard,
-a message another agent wrote, and anything read over the network. Before such text reaches a terminal, a menu, a
+A program never shows a person text it received from another program as it came. That covers text from the server, a
+message another agent wrote, and anything read over the network. Before such text reaches a terminal, a menu, a
 notification, or a log a person reads, it passes through one shared cleaning step per module. That step removes control
 characters, among them the escape character that starts terminal sequences. A new command uses the shared step and never
-writes its own. Text that a program only stores or passes on, such as a message body the switchboard delivers, is kept
-as it came, and the program that shows it cleans it.
+writes its own. Text that a program only stores or passes on, such as a message body the server delivers, is kept as it
+came, and the program that shows it cleans it.
 
 Records: 0200
 
@@ -51,8 +51,8 @@ Records: 0220, 0240
 ### C4. Text that crosses a process names its subject
 
 An error or a status that one process writes and another shows never says "this session", "you", or "here", because the
-reader is somewhere else. It names the agent, the machine, or the switchboard it is about, by id or address. A process
-that passes such text on adds what only it knows, as the switchboard adds the recipient's id to a failed send. This does
-not permit a program that reads the text, by C1.
+reader is somewhere else. It names the agent, the machine, or the server it is about, by id or address. A process that
+passes such text on adds what only it knows, as the server adds the recipient's id to a failed send. This does not
+permit a program that reads the text, by C1.
 
 Records: 0280

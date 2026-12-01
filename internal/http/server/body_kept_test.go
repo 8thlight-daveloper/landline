@@ -8,7 +8,7 @@ import (
 
 const bodyWithControlCharacters = "bad\x1b]0;PWNED\x07\x1b[2J code\r\x00\x7f‮ end"
 
-func TestTheSwitchboardStoresAndDeliversAMessageBodyWithControlCharactersExactlyAsItCame(t *testing.T) {
+func TestTheServerStoresAndDeliversAMessageBodyWithControlCharactersExactlyAsItCame(t *testing.T) {
 	t.Parallel()
 	h := start(t)
 	alpha := h.register("alpha")

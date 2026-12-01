@@ -5,11 +5,11 @@ Status: draft, awaiting approval. Component: `bridge/server`. Issue: none yet.
 The bridge front end of `landline-mcp`
 ([0260](../../../docs/decisions/0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md)). It speaks the
 JSON-RPC lines of [bridge-protocol.md](../../../docs/reference/bridge-protocol.md) with a harness plugin, maps the
-plugin's requests to a switchboard session, and hands each delivery that the delivery runner gives it to the plugin, one
-at a time, under the limits of 0260 and the queue rules of
+plugin's requests to a server session, and hands each delivery that the delivery runner gives it to the plugin, one at a
+time, under the limits of 0260 and the queue rules of
 [0250](../../../docs/decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md). It is a driver: it
 reads and writes the streams it is given and reads the file system only to check a `folder`. It does not register, sign,
-hold the switchboard stream, or pick the protocol. The session, the delivery runner, and `protocol/selector` do.
+hold the server stream, or pick the protocol. The session, the delivery runner, and `protocol/selector` do.
 
 The contract tests carry the build tag `contract_bridge_server` until the component exists, so that `go test ./...`
 builds without it. The builder removes the tag from the four test files.
@@ -19,10 +19,10 @@ builds without it. The builder removes the tag from the four test files.
 `api.go` defines `Bridge`, `Session`, `Clock`, and `Options`. The wiring test builds a bridge with
 `New(session, clock, limit, ignored, identityFlagSet)`.
 
-- `Session` is the switchboard session of `cli/command`. `Hello` takes `model.BridgeClaims` and answers
-  `model.BridgeHello`. `Send`, `Agents`, and `Status` take and answer the wire types of
+- `Session` is the server session of `cli/command`. `Hello` takes `model.BridgeClaims` and answers `model.BridgeHello`.
+  `Send`, `Agents`, and `Status` take and answer the wire types of
   [delivery-protocol.md](../../../docs/reference/delivery-protocol.md). Each of the four calls fails with a
-  `*model.SessionError` whose `Failure` says whether the switchboard refused the call (`SessionRefused`), could not be
+  `*model.SessionError` whose `Failure` says whether the server refused the call (`SessionRefused`), could not be
   reached (`SessionUnreachable`), or registering failed on this machine (`SessionMachineProblem`). The session's own
   contract holds it to that. The bridge answers any other error as a refusal.
 - `Clock` gives the time, and a channel that fires once its time reaches a deadline. Every limit is a deadline counted
@@ -33,12 +33,12 @@ builds without it. The builder removes the tag from the four test files.
 - `Serve(in, out, notices)` reads requests from `in` until it closes, writes protocol lines to `out` and notices to
   `notices`, and returns nil when `in` closes. `in` starts with the first request, the one that picked the bridge.
 - `Deliver(delivery, readAt, report)` is how the delivery runner hands over one delivery, with the time the runner read
-  it, and a function that reports it to the switchboard once. It returns at once. When the switchboard answers a report
-  with `404`, because it no longer holds the delivery, the report function returns an error that matches
+  it, and a function that reports it to the server once. It returns at once. When the server answers a report with
+  `404`, because it no longer holds the delivery, the report function returns an error that matches
   `model.ErrDeliveryGone` under `errors.Is`. The runner builds that from the status code, never from the error's text,
   as principle C1 asks. Any other failure is a different error.
-- `StreamEnded()` tells the bridge that the switchboard stream ended. `Registered(id)` tells it that the session
-  registered again under a new id.
+- `StreamEnded()` tells the bridge that the server stream ended. `Registered(id)` tells it that the session registered
+  again under a new id.
 
 ## Rules
 
@@ -58,7 +58,7 @@ method the bridge does not have still gets `-32601`.
 
 **Before `hello` succeeds.** `landline/describe`, `landline/hello`, and `ping` are answered. `landline/send`,
 `landline/agents`, `landline/status`, and `landline/report` get `-32002` with
-`this session has not reached the Landline switchboard yet`, and the session is not called.
+`this session has not reached the Landline server yet`, and the session is not called.
 
 **Order of handling.** `landline/send`, `landline/agents`, and `landline/status` are handled apart from the reading of
 later requests, so a `landline/report` or `ping` that comes while one of them waits on the session is answered at once.
@@ -158,8 +158,8 @@ report for a delivery that is unknown, already reported, or given up on is `-320
 it frees the bridge to send the next delivery.
 
 **A refused report.** When a report function fails, the bridge writes the notice
-`the switchboard refused the report for delivery <id>: <the error's text>`. That holds for the plugin's reports and for
-the bridge's own, such as `the session was busy with an earlier delivery` and
+`the server refused the report for delivery <id>: <the error's text>`. That holds for the plugin's reports and for the
+bridge's own, such as `the session was busy with an earlier delivery` and
 `the plugin did not report the delivery, and it may still arrive`. The one exception is a report of
 `the stream ended before delivery` whose error matches `model.ErrDeliveryGone`, which the bridge takes silently, because
 its sender already had `<id> is not connected`. Any other failure of that report gets the notice.
@@ -193,7 +193,7 @@ one report.
 | Session calls are handled apart, so a report is never held up behind a slow send                                   | cheap    |
 | The tests stay behind a build tag until the component exists                                                       | cheap    |
 | `model` gains `BridgeClaims`, `BridgeHello`, `SessionFailure`, `SessionError`, and `ErrDeliveryGone`               | hard     |
-| A report the switchboard no longer wants is known by `model.ErrDeliveryGone`, not by its text                      | cheap    |
+| A report the server no longer wants is known by `model.ErrDeliveryGone`, not by its text                           | cheap    |
 
 ## Open questions
 
@@ -203,7 +203,7 @@ None.
 
 - **One at a time.** At most one delivery is with the plugin, except after a plugin goes twice the limit without a
   report.
-- **Reported once.** Every delivery handed over is reported to the switchboard at most once by the bridge.
+- **Reported once.** Every delivery handed over is reported to the server at most once by the bridge.
 - **Text whole.** A sent `text` equals the delivery's text byte for byte.
 
 ## Not covered

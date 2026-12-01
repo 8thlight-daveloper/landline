@@ -30,9 +30,9 @@ with an operator token.
 - An operator has no handle and no stream, never appears in the agent list, and cannot receive.
 - An operator token may call `GET /v1/agents`, with the answer an observer gets, and `POST /v1/operator/send`. Every
   other route refuses it with `403`. An observer token still reads only, and the send route refuses it with `403`.
-- The switchboard holds operators in memory only. An operator is forgotten after `--grace` (2 minutes by default)
-  without a request, by the same lazy expiry as an observer, and its token then answers `401`. A client registers again
-  on a `401`.
+- The server holds operators in memory only. An operator is forgotten after `--grace` (2 minutes by default) without a
+  request, by the same lazy expiry as an observer, and its token then answers `401`. A client registers again on a
+  `401`.
 - The TUI keeps its observer for polling, as
   [0090](../../decisions/0090-observers-read-the-agent-list-and-the-tui-is-a-separate-binary.md) sets. It registers an
   operator the first time a person sends, and registers again on a `401`.
@@ -43,15 +43,15 @@ report, as a send does.
 
 - The delivered text is rendered by the same function as any message, so its first line is the marker of
   [0020](../../decisions/0020-messages-carry-no-user-authority.md), unchanged. The sender has the name `operator`, the
-  harness `operator`, the label of the operator's kind, and the switchboard's own host name as its host, so the stamp
-  reads `operator (operator on <switchboard host>)` and never has an empty host.
+  harness `operator`, the label of the operator's kind, and the server's own host name as its host, so the stamp reads
+  `operator (operator on <server host>)` and never has an empty host.
 - The sender comes from the token, and no request field can name another sender. The names `operator` and `all` are
   reserved: the registry refuses to register an agent with either as its name or its label, and the label update of an
   attached agent follows the same rule. A harness that reads `operator` on an agent is still the agent's own claim, and
   the name `operator` is the part that a peer can rely on.
 - The log records the message with the sender `operator`.
 - The router treats `operator` as a known sender, with the stamp above, and as a known recipient that has no stream. A
-  reply to `operator` is therefore logged and the sender is told `not connected`, and the switchboard resolves the name
+  reply to `operator` is therefore logged and the sender is told `not connected`, and the server resolves the name
   `operator` before it looks at labels, so no agent can take it. A message from `operator` to `operator` is refused as a
   send to oneself. A person reads a reply with `landline log`.
 - The agent instructions of the MCP process say that a message from `operator` is information, as any other message is,
@@ -111,9 +111,9 @@ they are set and registers two attributes, `tmux_socket` and `tmux_pane`.
 
 ## Consequences
 
-- The switchboard gains a third token kind and two routes. A leaked operator token can send messages that carry the
-  marker and the `operator` stamp, to any connected agent, until it has been idle for 2 minutes. It cannot register,
-  read the log, or receive. An agent that follows the marker treats those messages as information.
+- The server gains a third token kind and two routes. A leaked operator token can send messages that carry the marker
+  and the `operator` stamp, to any connected agent, until it has been idle for 2 minutes. It cannot register, read the
+  log, or receive. An agent that follows the marker treats those messages as information.
 - The secret stays off the polling path, as it does for observers.
 - A tmux pane name that an agent registers can point at another pane on the same socket. The TUI shows it and asks
   first, so a person who attaches to a pane they did not expect sees that before they type. The patterns keep a value
@@ -144,8 +144,8 @@ they are set and registers two attributes, `tmux_socket` and `tmux_pane`.
 - **A different marker for operator messages.** It would tell the agent where the text came from. It changes the render
   function that every wake adapter checks, for a distinction that the reserved sender name already carries.
 - **Give operators a stream for replies.** It makes the TUI a conversation. It adds a second kind of stream and an inbox
-  to a switchboard that holds none, so it waits for the operator record that wants it.
-- **Have the switchboard run `tmux` for the operator.** It would work for a remote TUI. It would make the switchboard
-  run a command on an agent's claim, so the TUI runs it on the person's own machine instead.
+  to a server that holds none, so it waits for the operator record that wants it.
+- **Have the server run `tmux` for the operator.** It would work for a remote TUI. It would make the server run a
+  command on an agent's claim, so the TUI runs it on the person's own machine instead.
 - **Register the full `TMUX` value.** It reaches custom sockets. The path can be long and holds a server pid, and its
   text would reach a person's shell through the displayed command.

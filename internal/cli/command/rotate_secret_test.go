@@ -42,7 +42,7 @@ func rotate(t *testing.T, savedURL string, environment map[string]string, args .
 func TestRotateSecretRefusesASavedHostThatIsNotThisMachinesAndChangesNothing(t *testing.T) {
 	t.Setenv("PATH", "")
 	r, file := rotate(t, "http://10.0.0.5:8787", nil)
-	if r.code != 1 || !strings.Contains(r.err.String(), "the saved switchboard host 10.0.0.5 is not an address of this machine") || r.out.Len() != 0 {
+	if r.code != 1 || !strings.Contains(r.err.String(), "the saved server host 10.0.0.5 is not an address of this machine") || r.out.Len() != 0 {
 		t.Fatalf("code %d, stdout %q, stderr %q", r.code, r.out.String(), r.err.String())
 	}
 	if !strings.Contains(file, savedSecret) {
@@ -67,7 +67,7 @@ func TestRotateSecretRefusesWhenTheEnvironmentSetsTheSecretAndChangesNothing(t *
 func TestRotateSecretIgnoresTheSavedSecretWhenCheckingTheEnvironment(t *testing.T) {
 	t.Setenv("PATH", "")
 	r, file := rotate(t, "http://127.0.0.1:8787", nil)
-	if r.code != 1 || strings.Contains(r.err.String(), "LANDLINE_SECRET") || !strings.Contains(r.err.String(), SwitchboardBinaryName+" is not installed") {
+	if r.code != 1 || strings.Contains(r.err.String(), "LANDLINE_SECRET") || !strings.Contains(r.err.String(), ServerBinaryName+" is not installed") {
 		t.Fatalf("code %d, stderr %q", r.code, r.err.String())
 	}
 	if !strings.Contains(file, savedSecret) {
@@ -102,7 +102,7 @@ func TestProcessEnvironmentSurvivesALaterWrapOfTheConfig(t *testing.T) {
 	}
 }
 
-const stubSwitchboard = `#!/usr/bin/env perl
+const stubServer = `#!/usr/bin/env perl
 use strict;
 use warnings;
 use Fcntl qw(:flock O_RDWR O_CREAT);
@@ -115,9 +115,9 @@ open(my $config, "<", $ENV{STUB_CONFIG}) or die; local $/; record("config-at-sta
 my $mode = $ENV{STUB_MODE} // "";
 if ($mode eq "fail") { print "stub refuses to start\n"; exit 1; }
 make_path($ENV{STUB_DATA}, { mode => 0700 });
-my $lockPath = "$ENV{STUB_DATA}/switchboard.lock";
-sysopen(my $lock, $lockPath, O_RDWR | O_CREAT, 0600) or die "landline-switchboard: $lockPath: $!\n";
-if (!flock($lock, LOCK_EX | LOCK_NB)) { print "landline-switchboard: another switchboard is running on this machine and holds $lockPath\n"; exit 1; }
+my $lockPath = "$ENV{STUB_DATA}/server.lock";
+sysopen(my $lock, $lockPath, O_RDWR | O_CREAT, 0600) or die "landline-server: $lockPath: $!\n";
+if (!flock($lock, LOCK_EX | LOCK_NB)) { print "landline-server: another server is running on this machine and holds $lockPath\n"; exit 1; }
 truncate($lock, 0); syswrite($lock, "$$");
 if ($mode ne "hang") { open(my $ready, ">&=", $ENV{LANDLINE_READY_FD}) or die; syswrite($ready, "1"); close $ready; }
 if ($mode eq "stubborn") { $SIG{TERM} = "IGNORE"; sleep 5; exit 0; }
@@ -136,7 +136,7 @@ type rotation struct {
 func newRotation(t *testing.T, savedURL string) *rotation {
 	t.Helper()
 	bin, record, home, dir := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, SwitchboardBinaryName), []byte(stubSwitchboard), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, ServerBinaryName), []byte(stubServer), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -167,15 +167,15 @@ func (r *rotation) run(args ...string) int {
 
 func (r *rotation) pid(t *testing.T) int {
 	t.Helper()
-	pid, running := switchboardPID(dataDirectory(r.env))
+	pid, running := serverPID(dataDirectory(r.env))
 	if !running {
-		t.Fatal("no switchboard is running")
+		t.Fatal("no server is running")
 	}
 	return pid
 }
 
 func (r *rotation) running() bool {
-	_, running := switchboardPID(dataDirectory(r.env))
+	_, running := serverPID(dataDirectory(r.env))
 	return running
 }
 
@@ -211,7 +211,7 @@ func listening(t *testing.T) string {
 	return listener.Addr().String()
 }
 
-func TestRotateSecretChecksTheSavedHostBeforeTheEnvironmentAndLeavesARunningSwitchboardAlone(t *testing.T) {
+func TestRotateSecretChecksTheSavedHostBeforeTheEnvironmentAndLeavesARunningServerAlone(t *testing.T) {
 	r := newRotation(t, "http://127.0.0.1:48615")
 	if code := r.run("up", "--addr", "127.0.0.1:48615"); code != 0 {
 		t.Fatalf("up: %d %s", code, r.err.String())
@@ -226,7 +226,7 @@ func TestRotateSecretChecksTheSavedHostBeforeTheEnvironmentAndLeavesARunningSwit
 		t.Fatalf("code %d, stderr %q", code, r.err.String())
 	}
 	if r.pid(t) != before || r.config().Secret != savedSecret {
-		t.Fatal("a refusal changed the switchboard or the secret")
+		t.Fatal("a refusal changed the server or the secret")
 	}
 }
 

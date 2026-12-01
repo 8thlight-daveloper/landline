@@ -138,7 +138,7 @@ func TestADirtyStampedBuildRegistersTheDirtyCommitAndNoDateAndShowsTheShortDirty
 func TestAPlainBuildShowsDevAndNoCommitOrDateAnywhere(t *testing.T) {
 	t.Parallel()
 	bin := buildStamped(t, "", "", "")
-	for _, name := range []string{landlineName, mcpName, switchboardName} {
+	for _, name := range []string{landlineName, mcpName, serverName} {
 		if got := lastLine(versionOutput(t, filepath.Join(filepath.Dir(bin), name))); got != name+" dev" {
 			t.Fatalf("%s version: %q", name, got)
 		}
@@ -176,7 +176,7 @@ func TestEachBinaryPrintsItsOwnVersionLineForTheMatchingLinkerValues(t *testing.
 			if got, want := lastLine(versionOutput(t, bin)), "landline "+form.tail; got != want {
 				t.Fatalf("landline: got %q, want %q", got, want)
 			}
-			for _, each := range []string{mcpName, switchboardName} {
+			for _, each := range []string{mcpName, serverName} {
 				out := versionOutput(t, filepath.Join(filepath.Dir(bin), each))
 				if want := each + " " + form.tail + "\n"; out != want {
 					t.Errorf("%s: got %q, want %q", each, out, want)
@@ -186,10 +186,10 @@ func TestEachBinaryPrintsItsOwnVersionLineForTheMatchingLinkerValues(t *testing.
 	}
 }
 
-func TestLandlineMCPAndTheSwitchboardPrintOneVersionLineOnStandardOutputAndNothingOnStandardError(t *testing.T) {
+func TestLandlineMCPAndTheServerPrintOneVersionLineOnStandardOutputAndNothingOnStandardError(t *testing.T) {
 	t.Parallel()
 	bin := buildStamped(t, "0.1.0", stampCommit, stampDate)
-	for _, name := range []string{mcpName, switchboardName} {
+	for _, name := range []string{mcpName, serverName} {
 		result := runBin(t, filepath.Join(filepath.Dir(bin), name), isolatedEnv(t.TempDir()), "version")
 		want := name + " 0.1.0 (commit " + stampCommit + ", built " + stampDate + ")\n"
 		if result.code != 0 || result.stdout != want || result.stderr != "" {
@@ -205,7 +205,7 @@ func TestADirtyBuildPrintsNoDateEvenWhenALinkerValueGivesOne(t *testing.T) {
 	if got := lastLine(versionOutput(t, bin)); got != "landline "+want {
 		t.Fatalf("got %q", got)
 	}
-	for _, name := range []string{mcpName, switchboardName} {
+	for _, name := range []string{mcpName, serverName} {
 		if got := lastLine(versionOutput(t, filepath.Join(filepath.Dir(bin), name))); got != name+" "+want {
 			t.Errorf("%s: got %q", name, got)
 		}
@@ -514,12 +514,12 @@ func TestLandlineAgentsTextShowsTheShortCommitAndTheDateInTheAttributeFieldOfThe
 	}
 }
 
-func TestTheRegisteredBuildIsTheOneOfLandlineMCPAndNotTheOneOfTheSwitchboard(t *testing.T) {
+func TestTheRegisteredBuildIsTheOneOfLandlineMCPAndNotTheOneOfTheServer(t *testing.T) {
 	t.Parallel()
-	switchboardBuild := buildStamped(t, "0.1.0", stampCommit, stampDate)
+	serverBuild := buildStamped(t, "0.1.0", stampCommit, stampDate)
 	otherCommit := strings.Repeat("9", 40)
 	mcpBuild := buildStamped(t, "0.1.0", otherCommit, "2001-02-02T19:05:06Z")
-	w := startHub(t, switchboardBuild, t.TempDir(), "")
+	w := startHub(t, serverBuild, t.TempDir(), "")
 	dir := filepath.Join(t.TempDir(), "demo-folder")
 	os.MkdirAll(dir, 0o755)
 	cmd := exec.Command(mcpOf(mcpBuild))

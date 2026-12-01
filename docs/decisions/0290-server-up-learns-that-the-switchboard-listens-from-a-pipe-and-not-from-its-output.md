@@ -7,6 +7,7 @@ author: {kind: agent, harness: claude-code, session: 781bb773-f279-46f1-af55-190
 principle: none
 affects: [cli/command]
 builds-on: ['0190', '0220']
+partly-superseded-by: ['0300']
 note: Drafted on 2026-11-29 from docs/future/switchboard-readiness-without-reading-its-output.md, at the person's request, who also asked for an agent to approve it and for the build to follow. Three fresh reviewers read it, and the third approved.
 ---
 

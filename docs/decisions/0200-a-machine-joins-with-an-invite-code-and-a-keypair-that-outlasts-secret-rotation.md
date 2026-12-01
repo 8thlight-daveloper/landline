@@ -3,9 +3,9 @@ category: behavior
 status: accepted
 approval: person
 approver: {kind: person, name: dnawara}
-affects: [machine/registry, cli/command, switchboard/server, client/http, mcp/server, agent/viewer, menubar/viewer]
+affects: [machine/registry, cli/command, http/server, client/http, mcp/server, agent/viewer, menubar/viewer]
 builds-on: ['0040', '0090', '0170', '0190']
-partly-superseded-by: ['0220']
+partly-superseded-by: ['0220', '0300']
 note: Drafted on 2026-11-19 and amended the same day after the acceptance review. Amended on 2026-11-21 after the third review, so that a time in the start second is refused and an unknown name costs the same Ed25519 verify as a known one. Amended on 2026-11-23, so that a client names the possible causes of the generic refusal. Amended on 2026-11-23 again, so that a refusal carries a reason that clients read instead of its text. Amended on 2026-11-24, so that the window is 5 seconds at most and the switchboard refuses signed requests for one window after it starts. It adds a credential kind, a stored format on both machines, a route that takes no secret, and a core component. The second amendment of 2026-11-23 changes the wire format of four routes. Amended on 2026-11-24 again, so that the menu bar shows a short line for no credential. Amended on 2026-11-24 a third time after the fifth review, so that a client never follows a redirect, the start is the moment the switchboard listens, and a request's time is read under the lock. The person approved the third amendment of 2026-11-24 on 2026-11-24. Amended on 2026-11-24 a fourth time after the sixth review, so that `join --code` refuses in a home that has run a switchboard and every client uses the same redirect text. The person approved it on 2026-11-24. Amended on 2026-11-24 a fifth time after the seventh review, so that `up` refuses in a home that joined with a key. The person approved it on 2026-11-24. Amended on 2026-11-24 a sixth time after the eighth review, so that `install` and the switchboard itself refuse in a joined home, as the fifth amendment intended. The person approved it on 2026-11-24. Amended on 2026-11-24 a seventh time after the ninth review, so that `join --code` reads more signs of a switchboard home and checks again before it saves, and only the four signed routes carry `reason`. The person approved it on 2026-11-24.
 ---
 

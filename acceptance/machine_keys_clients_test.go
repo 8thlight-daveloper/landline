@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestRotateSecretFromTheMenuWithNoFlagsKeepsTheMachinesOfASwitchboardStartedWithACustomLog(t *testing.T) {
+func TestRotateSecretFromTheMenuWithNoFlagsKeepsTheMachinesOfAServerStartedWithACustomLog(t *testing.T) {
 	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "custom-data", "log.jsonl")
 	h := startHostWith(t, "--log", logPath)
@@ -25,12 +25,12 @@ func TestRotateSecretFromTheMenuWithNoFlagsKeepsTheMachinesOfASwitchboardStarted
 	}
 
 	out, err := h.run("server", "rotate-secret")
-	if err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret with no flags, as the menu runs it: %v %s", err, h.clean(out))
 	}
 
 	if !strings.Contains(listedMachines(t, h), "linux-box") {
-		t.Error("after a rotation with no flags, the switchboard lists no machine, so a machine that joined has to join again")
+		t.Error("after a rotation with no flags, the server lists no machine, so a machine that joined has to join again")
 	}
 	if out, err := m.run("register", "--id", "bravo", "--harness", "claude-code", "--host", "mac"); err != nil {
 		t.Errorf("after a rotation with no flags, the machine's key no longer registers an agent: %v %s", err, safe(out))
@@ -105,7 +105,7 @@ func TestTheScreenOnAMachineWithOnlyAKeyRegistersAgainAfterRotateSecretAndShowsA
 	screen := m.openScreen(t)
 	eventually(t, "the screen to show the agent registered before the rotation", func() bool { return screen.showsAfter(0, "alpha-before") })
 
-	if out, err := h.run("server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := h.run("server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, h.clean(out))
 	}
 	mark := len(screen.output.String())

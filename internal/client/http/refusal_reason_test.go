@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	oldGenericRefusal = "missing or wrong switchboard secret or machine signature"
-	oldClockMessage   = "the clock of this machine differs from the switchboard's by 75 seconds. Set the clock"
+	oldGenericRefusal = "missing or wrong server secret or machine signature"
+	oldClockMessage   = "the clock of this machine differs from the server's by 75 seconds. Set the clock"
 )
 
 type refusalCase struct {
@@ -31,7 +31,7 @@ type refusalCase struct {
 }
 
 var refusalCases = []refusalCase{
-	{"refused with a reworded message", `{"error":"the switchboard turned this request away","reason":"refused"}`, true, ""},
+	{"refused with a reworded message", `{"error":"the server turned this request away","reason":"refused"}`, true, ""},
 	{"refused with the old clock text", `{"error":"` + oldClockMessage + `","reason":"refused"}`, true, ""},
 	{"clock with the old generic text", `{"error":"` + oldGenericRefusal + `","reason":"clock","clock_difference":437}`, false, ""},
 	{"clock behind with the old generic text", `{"error":"` + oldGenericRefusal + `","reason":"clock","clock_difference":-437}`, false, ""},
@@ -60,7 +60,7 @@ type countingRefuser struct {
 
 var signedFields = regexp.MustCompile(`time=(-?[0-9]+), nonce=([^,]+),`)
 
-func refusingSwitchboard(t *testing.T, body string) (*httptest.Server, *countingRefuser) {
+func refusingServer(t *testing.T, body string) (*httptest.Server, *countingRefuser) {
 	t.Helper()
 	counter := &countingRefuser{requests: map[string]int{}}
 	server := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -127,7 +127,7 @@ func TestASignedRequestRetriesForSixSecondsOrNotAtAllByTheReasonAndNeverByTheMes
 		for _, each := range casesOf[route] {
 			t.Run(route+" "+each.name, func(t *testing.T) {
 				t.Parallel()
-				server, counter := refusingSwitchboard(t, each.body)
+				server, counter := refusingServer(t, each.body)
 				began := time.Now()
 				err := call(NewSigned(server.URL, testSigner(t)))
 				took := time.Since(began)
@@ -144,7 +144,7 @@ func TestASignedRequestRetriesForSixSecondsOrNotAtAllByTheReasonAndNeverByTheMes
 					t.Errorf("%d signed requests to %s in %s, want 1 and the clock advice at once: %s", requests, route, took.Round(time.Millisecond), each.body)
 				}
 				if each.message != "" && !strings.Contains(err.Error(), each.message) {
-					t.Errorf("the error %q does not show the switchboard's message as given: %q", err, each.message)
+					t.Errorf("the error %q does not show the server's message as given: %q", err, each.message)
 				}
 			})
 		}
@@ -155,7 +155,7 @@ func TestARequestWithTheSharedSecretNeverRetriesWhateverTheReason(t *testing.T) 
 	for _, each := range refusalCases {
 		t.Run(each.name, func(t *testing.T) {
 			t.Parallel()
-			server, counter := refusingSwitchboard(t, each.body)
+			server, counter := refusingServer(t, each.body)
 			if _, err := New(server.URL, "0123456789abcdef-secret").Register(model.RegisterRequest{ID: "alpha", Harness: "claude-code", Host: "mac"}); err == nil {
 				t.Fatal("a 401 was not an error")
 			}
@@ -168,7 +168,7 @@ func TestARequestWithTheSharedSecretNeverRetriesWhateverTheReason(t *testing.T) 
 
 func TestARefusedSignedRequestIsSignedAnewAboutOnceASecondUntilSixSecondsAfterTheFirstRefusalAndThenGivesTheGenericAdvice(t *testing.T) {
 	t.Parallel()
-	server, counter := refusingSwitchboard(t, `{"error":"the switchboard turned this request away","reason":"refused"}`)
+	server, counter := refusingServer(t, `{"error":"the server turned this request away","reason":"refused"}`)
 	_, err := NewSigned(server.URL, testSigner(t)).Register(model.RegisterRequest{ID: "alpha", Harness: "claude-code", Host: "mac"})
 	var refused *StatusError
 	if !errors.As(err, &refused) || refused.Status != nethttp.StatusUnauthorized {
@@ -205,7 +205,7 @@ func TestARefusedSignedRequestIsSignedAnewAboutOnceASecondUntilSixSecondsAfterTh
 	}
 }
 
-func TestASignedRequestRefusedInTheStartPeriodOfASwitchboardThatJustStartedSucceedsWithoutAnError(t *testing.T) {
+func TestASignedRequestRefusedInTheStartPeriodOfAServerThatJustStartedSucceedsWithoutAnError(t *testing.T) {
 	t.Parallel()
 	sleeper.Until(time.Now().Truncate(time.Second).Add(time.Second))
 	startSecond := time.Now().Unix()
@@ -223,7 +223,7 @@ func TestASignedRequestRefusedInTheStartPeriodOfASwitchboardThatJustStartedSucce
 		if unix <= startSecond+5 {
 			refusals++
 			w.WriteHeader(nethttp.StatusUnauthorized)
-			w.Write([]byte(`{"error":"missing or wrong switchboard secret or machine signature","reason":"refused"}`))
+			w.Write([]byte(`{"error":"missing or wrong server secret or machine signature","reason":"refused"}`))
 			return
 		}
 		accepted++
@@ -234,7 +234,7 @@ func TestASignedRequestRefusedInTheStartPeriodOfASwitchboardThatJustStartedSucce
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil || out.Token != "agent-token" {
-		t.Fatalf("a registration refused in the 5 second start period of a switchboard that started at a whole second: %+v %v after %d refusals, want it to succeed on a retry", out, err, refusals)
+		t.Fatalf("a registration refused in the 5 second start period of a server that started at a whole second: %+v %v after %d refusals, want it to succeed on a retry", out, err, refusals)
 	}
 	if refusals == 0 || accepted != 1 {
 		t.Errorf("%d refusals and %d accepted requests, want the start period to refuse the first and one retry to pass", refusals, accepted)

@@ -55,7 +55,7 @@ const Usage = `usage: landline <command> [flags]
   agents    [--json] [--interval D]   list agents and whether each is connected. --json prints the screen's view
   setup     claude|codex|opencode|pi [--remove]   add Landline to a harness, once: the MCP server, landline-mcp, or for pi a plugin. --remove takes it out
   claude    [--project P] [-- args]   start Claude Code with the channel loaded
-  server    up|down|restart|rotate-secret|status|install|join|log|invite|machines|revoke   run and find the switchboard
+  server    up|down|restart|rotate-secret|status|install|join|log|invite|machines|revoke   run and find the server
 
   register  --id N --harness H [--host H] [--session S] [--project P]   needs LANDLINE_URL and LANDLINE_SECRET, or a machine key.
             A hand-registered id holds no delivery stream, so it can send but cannot receive
@@ -63,10 +63,10 @@ const Usage = `usage: landline <command> [flags]
   send      --as N --to X [--thread T] [--kind K] [--reply-to ID] <body, or - for stdin>
             --to takes the id of one agent, as "landline agents" lists it. The agent must be connected, or the send fails
   log       [--after SEQ]
-  join      <host:port> [--code C]   save a switchboard address for a switchboard on another machine, with its secret or with a machine key redeemed by an invite code
+  join      <host:port> [--code C]   save a server address for a server on another machine, with its secret or with a machine key redeemed by an invite code
   version   print the version and the build
 
---as defaults to LANDLINE_AS. The switchboard address and secret come from LANDLINE_URL and LANDLINE_SECRET, or from the file
+--as defaults to LANDLINE_AS. The server address and secret come from LANDLINE_URL and LANDLINE_SECRET, or from the file
 that "landline server join" and "landline server up" save, readable only by you. The file is ~/.config/landline/config.toml.
 It holds secret, host, and port. Without it the address is 127.0.0.1 at LANDLINE_PORT or 8787.
 `
@@ -159,7 +159,7 @@ func register(args []string, env Env) error {
 		return err
 	}
 	if out.ID != *id {
-		return fmt.Errorf("the switchboard registered %q and not the id that was asked for. Nothing was saved", out.ID)
+		return fmt.Errorf("the server registered %q and not the id that was asked for. Nothing was saved", out.ID)
 	}
 	if err := saveSession(env, out.ID, session{URL: url, Token: out.Token}); err != nil {
 		return err
@@ -238,7 +238,7 @@ func connect(as string, env Env) (*client.Client, error) {
 	return client.New(s.URL, s.Token), nil
 }
 
-const forgottenAgent = "the switchboard does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
+const forgottenAgent = "the server does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
 
 func forgotten(err error) error {
 	var status *client.StatusError

@@ -248,7 +248,7 @@ test("hello leaves out the claims pi does not give", async () => {
 
 test("hello is retried on -32004 with a doubling wait that stops at 30 seconds", async () => {
   const rig = setup();
-  const unreachable = { error: { code: -32004, message: "the switchboard could not be reached" } };
+  const unreachable = { error: { code: -32004, message: "the server could not be reached" } };
   rig.fake.answer("landline/hello", ...Array(7).fill(unreachable), { result: { id: "a3f9", project: "app", project_peers: 0 } });
   await rig.start();
   await until(() => rig.fake.methods().filter((each) => each === "landline/hello").length === 8, "eight hello requests");
@@ -279,7 +279,7 @@ test("the hello retry ends when the session ends", async () => {
         signal.addEventListener("abort", () => resolve());
       }),
   });
-  rig.fake.answer("landline/hello", { error: { code: -32004, message: "the switchboard could not be reached" } });
+  rig.fake.answer("landline/hello", { error: { code: -32004, message: "the server could not be reached" } });
   await rig.start();
   await until(() => rig.fake.methods().includes("landline/hello"), "the first hello");
   await rig.stop();
@@ -504,7 +504,7 @@ test("the three tools from describe are registered under their names and schemas
   ]);
 });
 
-test("a refused tool call throws the switchboard's text", async () => {
+test("a refused tool call throws the server's text", async () => {
   const rig = setup();
   rig.fake.answer("landline/send", { error: { code: -32003, message: "not connected" } });
   await rig.start();
@@ -540,7 +540,7 @@ test("standard error goes to the log and never to the terminal", async () => {
 
 test("a process that exits early is shown once and the hello loop stops", async () => {
   const rig = setup();
-  rig.fake.answer("landline/hello", { error: { code: -32004, message: "the switchboard could not be reached" } });
+  rig.fake.answer("landline/hello", { error: { code: -32004, message: "the server could not be reached" } });
   rig.fake.answer("landline/describe", { result: { instructions: "", tools: [] } });
   await rig.start();
   await until(() => rig.fake.methods().includes("landline/hello"), "hello");

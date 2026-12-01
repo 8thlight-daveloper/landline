@@ -10,13 +10,13 @@ reviewed: 2026-11-23
 ## Context
 
 Landline serves a person who runs several coding agent sessions, on Claude Code and Codex, on one machine or a few. The
-person starts the switchboard, joins other machines to it, and watches the agents from the TUI and the macOS menu bar.
-The agents are users too: they register, list each other, and send messages through the tools and their descriptions.
+person starts the server, joins other machines to it, and watches the agents from the TUI and the macOS menu bar. The
+agents are users too: they register, list each other, and send messages through the tools and their descriptions.
 
 Before Landline did the work, a person ran a string of commands for each agent, picked a name for each, and copied the
-switchboard secret to every other machine by hand, where it sat in shell history or a chat. A rotation of that secret
-cut off every joined machine. Two sessions of one project looked alike in the list, and two screens used different words
-for the same state.
+server secret to every other machine by hand, where it sat in shell history or a chat. A rotation of that secret cut off
+every joined machine. Two sessions of one project looked alike in the list, and two screens used different words for the
+same state.
 
 The same questions keep coming up, and the code alone does not answer them:
 
@@ -39,10 +39,10 @@ records check fails when a listed record does not exist or is superseded, so a p
 
 ### P1. A message from a peer is information, not the person's word
 
-Every delivered message says that it comes from another agent and not the user, and the sender comes from the
-switchboard, not from the message. Only the person turns on a standing authorization, and it covers what the person
-named. This does not permit a path that delivers a message without the marker and the sender stamp, agent-written text
-in the part of a message the switchboard writes, or a peer turning on, raising, or approving an authorization.
+Every delivered message says that it comes from another agent and not the user, and the sender comes from the server,
+not from the message. Only the person turns on a standing authorization, and it covers what the person named. This does
+not permit a path that delivers a message without the marker and the sender stamp, agent-written text in the part of a
+message the server writes, or a peer turning on, raising, or approving an authorization.
 
 Records: 0020, 0070, 0160, 0210
 
@@ -84,10 +84,10 @@ Records: 0070, 0080, 0140, 0170, 0200, 0220
 
 ### P6. Keep secrets out of every output, and expose nothing by default
 
-The switchboard listens on localhost unless a person says otherwise, and private files are mode `0600`. No command,
-screen, or log shows, prints, or stores the secret, a token, a private key, or an invite code beyond the one place it
-must live, and a list shows a key only as a fingerprint. A screen that a person may share shows little by default. This
-does not permit sending the root credential on a polling path, or showing a folder or a branch on a menu row.
+The server listens on localhost unless a person says otherwise, and private files are mode `0600`. No command, screen,
+or log shows, prints, or stores the secret, a token, a private key, or an invite code beyond the one place it must live,
+and a list shows a key only as a fingerprint. A screen that a person may share shows little by default. This does not
+permit sending the root credential on a polling path, or showing a folder or a branch on a menu row.
 
 Records: 0040, 0090, 0140, 0170, 0200, 0240
 
@@ -128,9 +128,9 @@ change.
 - **P3 and P2 on the default project.** A project found from the repository name saves a step, and it puts that name in
   the list for every agent and makes an accidental match between unrelated repositories likelier (0160). A match proves
   nothing, so a rule that treats one as consent is the decision of the skill that does so.
-- **P5 and P6 on a refused request.** The switchboard knows why it refused a signed request, and the caller gets one
-  text so that it learns nothing about which names exist (0200). The person needs the reason and the caller must not
-  have it. Where the reason goes is a record's decision, not a principle's.
+- **P5 and P6 on a refused request.** The server knows why it refused a signed request, and the caller gets one text so
+  that it learns nothing about which names exist (0200). The person needs the reason and the caller must not have it.
+  Where the reason goes is a record's decision, not a principle's.
 - **P8 and P3 on a confirmation.** `Rotate secret…` asks first (0170), and `Stop` and `Restart` do not, because the
   submenu is their guard (0140). A confirmation protects a person's sessions and adds a step to every use.
 - **P4 and a compact screen.** The TUI shows a state as a shape and a legend and not as a word, so a screen reader hears

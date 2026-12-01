@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const switchboardExitWait = 10 * time.Second
+const serverExitWait = 10 * time.Second
 
 type configuredHome struct {
 	t    *testing.T
@@ -103,17 +103,17 @@ func (c *configuredHome) mustLandline(args ...string) binResult {
 	return result
 }
 
-type switchboardProcess struct {
+type serverProcess struct {
 	stderr *syncBuffer
 	exited chan struct{}
 	stop   func()
 }
 
-func (c *configuredHome) startSwitchboard(args ...string) *switchboardProcess {
+func (c *configuredHome) startServer(args ...string) *serverProcess {
 	c.t.Helper()
-	cmd := exec.Command(switchboardOf(c.bin), args...)
+	cmd := exec.Command(serverOf(c.bin), args...)
 	cmd.Env, cmd.Dir = c.env, c.home
-	p := &switchboardProcess{stderr: &syncBuffer{}, exited: make(chan struct{})}
+	p := &serverProcess{stderr: &syncBuffer{}, exited: make(chan struct{})}
 	cmd.Stdout, cmd.Stderr = p.stderr, p.stderr
 	if err := cmd.Start(); err != nil {
 		c.t.Fatal(err)
@@ -121,11 +121,11 @@ func (c *configuredHome) startSwitchboard(args ...string) *switchboardProcess {
 	go func() { cmd.Wait(); close(p.exited) }()
 	p.stop = func() { cmd.Process.Kill(); <-p.exited }
 	c.t.Cleanup(p.stop)
-	deadline := time.Now().Add(switchboardExitWait)
+	deadline := time.Now().Add(serverExitWait)
 	for time.Now().Before(deadline) {
 		select {
 		case <-p.exited:
-			c.t.Fatalf("%s %v exited before it listened: %s", switchboardName, args, safe(p.stderr.String()))
+			c.t.Fatalf("%s %v exited before it listened: %s", serverName, args, safe(p.stderr.String()))
 		default:
 		}
 		if answers(c.addr) {
@@ -133,21 +133,21 @@ func (c *configuredHome) startSwitchboard(args ...string) *switchboardProcess {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	c.t.Fatalf("%s %v did not listen at %s: %s", switchboardName, args, c.addr, safe(p.stderr.String()))
+	c.t.Fatalf("%s %v did not listen at %s: %s", serverName, args, c.addr, safe(p.stderr.String()))
 	return nil
 }
 
-func (c *configuredHome) switchboardExit(args ...string) binResult {
+func (c *configuredHome) serverExit(args ...string) binResult {
 	c.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), switchboardExitWait)
+	ctx, cancel := context.WithTimeout(context.Background(), serverExitWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, switchboardOf(c.bin), args...)
+	cmd := exec.CommandContext(ctx, serverOf(c.bin), args...)
 	cmd.Env, cmd.Dir = c.env, c.home
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		c.t.Fatalf("%s %v kept running, want it to stop at start: %s", switchboardName, args, safe(errb.String()))
+		c.t.Fatalf("%s %v kept running, want it to stop at start: %s", serverName, args, safe(errb.String()))
 	}
 	result := binResult{stdout: out.String(), stderr: errb.String()}
 	var exit *exec.ExitError
@@ -163,8 +163,8 @@ func (c *configuredHome) asHost() *hostRig {
 	return &hostRig{t: c.t, bin: c.bin, home: c.home, env: c.env, addr: c.addr, host: c.host, port: c.port, secret: values["secret"], url: "http://" + c.addr, began: time.Now()}
 }
 
-func (c *configuredHome) switchboardOut() string {
-	raw, _ := os.ReadFile(c.dataFile("switchboard.out"))
+func (c *configuredHome) serverOut() string {
+	raw, _ := os.ReadFile(c.dataFile("server.out"))
 	return string(raw)
 }
 
@@ -276,15 +276,15 @@ func (m *machineRig) registers(id string) bool {
 	return err == nil
 }
 
-func TestTheSwitchboardRunWithNoArgumentsTakesItsLogFromTheServerTableWithTildeAsTheHomeDirectory(t *testing.T) {
+func TestTheServerRunWithNoArgumentsTakesItsLogFromTheServerTableWithTildeAsTheHomeDirectory(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "log = \"~/table-logs/log.jsonl\"\n")
-	c.startSwitchboard()
+	c.startServer()
 	if !exists(c.path("table-logs/log.jsonl")) {
-		t.Errorf("the switchboard run with no arguments did not open the log that [server] names")
+		t.Errorf("the server run with no arguments did not open the log that [server] names")
 	}
 	if exists(c.dataFile("log.jsonl")) {
-		t.Errorf("the switchboard opened the default log although [server] names another")
+		t.Errorf("the server opened the default log although [server] names another")
 	}
 }
 
@@ -301,7 +301,7 @@ func TestEveryStartPathWithNoFlagsWritesTheAbsoluteLogTheServerTableNames(t *tes
 		{"server restart", func() { c.mustLandline("server", "restart") }},
 		{"the binary with no arguments, as the service runs it", func() {
 			c.mustLandline("server", "down")
-			c.startSwitchboard()
+			c.startServer()
 		}},
 	}
 	for _, step := range steps {
@@ -316,7 +316,7 @@ func TestEveryStartPathWithNoFlagsWritesTheAbsoluteLogTheServerTableNames(t *tes
 	}
 }
 
-func TestTheKeepaliveDeliveryTimeoutAndGraceOfTheServerTableReachTheSwitchboard(t *testing.T) {
+func TestTheKeepaliveDeliveryTimeoutAndGraceOfTheServerTableReachTheServer(t *testing.T) {
 	t.Parallel()
 	config := t.TempDir()
 	writeConfigFile(t, config, "config.toml", "[server]\nkeepalive = \"200ms\"\ndelivery-timeout = \"500ms\"\ngrace = \"1s\"\n")
@@ -372,7 +372,7 @@ func TestTheSignatureWindowAndInviteLifetimeOfTheServerTableHoldOnEveryStartPath
 	if out, err := h.run("server", "down"); err != nil {
 		t.Fatalf("down: %v %s", err, h.clean(out))
 	}
-	c.startSwitchboard()
+	c.startServer()
 	waitPastTheStartPeriod()
 	windowHolds("the binary with no arguments")
 }
@@ -429,7 +429,7 @@ func TestABadValueInTheServerTableStopsTheBinaryAndUpWithExitOneNamingTheFileAnd
 		}
 		c.writeTable(table)
 		written := c.configText()
-		result := c.switchboardExit()
+		result := c.serverExit()
 		if result.code != 1 || !errorAtLine(result.stderr, wantLine) || c.repeats(result.stdout+result.stderr, each.echo) {
 			t.Errorf("%s, the binary: %d %q, want 1 and an error at config.toml line %s that does not repeat the line", name, result.code, result.stderr, wantLine)
 		}
@@ -438,17 +438,17 @@ func TestABadValueInTheServerTableStopsTheBinaryAndUpWithExitOneNamingTheFileAnd
 		if result.code != 1 || !errorAtLine(combined, wantLine) || c.repeats(combined, each.echo) {
 			t.Errorf("%s, server up: %d %q, want 1 and an error at config.toml line %s that does not repeat the line", name, result.code, combined, wantLine)
 		}
-		if answers(c.addr) || exists(c.dataFile("switchboard.pid")) || c.configText() != written {
-			t.Errorf("%s: a refused start left a switchboard, a pid file, or a changed config.toml", name)
+		if answers(c.addr) || exists(c.dataFile("server.pid")) || c.configText() != written {
+			t.Errorf("%s: a refused start left a server, a pid file, or a changed config.toml", name)
 		}
 	}
 }
 
-func TestABadValueInTheServerTableStopsRestartAndRotateSecretBeforeTheyStopTheRunningSwitchboard(t *testing.T) {
+func TestABadValueInTheServerTableStopsRestartAndRotateSecretBeforeTheyStopTheRunningServer(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	c.mustLandline("server", "up")
-	pid := readFileOrFail(t, c.dataFile("switchboard.pid"))
+	pid := readFileOrFail(t, c.dataFile("server.pid"))
 	c.writeTable("# chosen by hand\nkeepalive = \"zebra\"\n")
 	written := c.configText()
 	for _, command := range [][]string{{"server", "restart"}, {"server", "rotate-secret"}} {
@@ -457,8 +457,8 @@ func TestABadValueInTheServerTableStopsRestartAndRotateSecretBeforeTheyStopTheRu
 		if result.code != 1 || !errorAtLine(combined, "7") || strings.Contains(combined, "zebra") {
 			t.Errorf("%v: %d %q, want 1 and an error at config.toml line 7 that does not repeat the line", command, result.code, combined)
 		}
-		if !answers(c.addr) || readFileOrFail(t, c.dataFile("switchboard.pid")) != pid {
-			t.Errorf("%v stopped or replaced the running switchboard", command)
+		if !answers(c.addr) || readFileOrFail(t, c.dataFile("server.pid")) != pid {
+			t.Errorf("%v stopped or replaced the running server", command)
 		}
 		if c.configText() != written {
 			t.Errorf("%v changed config.toml, so the secret may have changed", command)
@@ -484,7 +484,7 @@ func TestAFlagOverridesTheServerTableForOneRunAndIsNeverWrittenToConfigToml(t *t
 	}
 	c.mustLandline("server", "down")
 	os.RemoveAll(c.path("table-logs"))
-	c.startSwitchboard("--log", c.path("binary-logs/log.jsonl"))
+	c.startServer("--log", c.path("binary-logs/log.jsonl"))
 	if !exists(c.path("binary-logs/log.jsonl")) || exists(c.path("table-logs/log.jsonl")) {
 		t.Errorf("the binary's --log did not override the log of [server]")
 	}
@@ -512,7 +512,7 @@ func TestUpAndRestartPrintOneLineOnStandardOutputBeforeTheResultForEachFlagThatD
 			t.Errorf("the line does not say that restart uses the value in config.toml: %q", line)
 		}
 	}
-	if warning, running := lineIndex(result.stdout, "--keepalive"), lineIndex(result.stdout, "the switchboard is running"); warning < 0 || running < warning {
+	if warning, running := lineIndex(result.stdout, "--keepalive"), lineIndex(result.stdout, "the server is running"); warning < 0 || running < warning {
 		t.Errorf("the flag line is not before the result line on standard output:\n%s", result.stdout)
 	}
 	if len(flagLine(result.stderr, "--keepalive")) != 0 {
@@ -533,13 +533,13 @@ func TestAFlagWithNoServerTableGetsTheLineOnlyWhenItDiffersFromTheDefault(t *tes
 	}
 }
 
-func TestTheSwitchboardPrintsTheFlagLineOnStandardError(t *testing.T) {
+func TestTheServerPrintsTheFlagLineOnStandardError(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "keepalive = \"15s\"\n")
-	p := c.startSwitchboard("--keepalive", "200ms", "--grace", "2m")
+	p := c.startServer("--keepalive", "200ms", "--grace", "2m")
 	eventually(t, "the flag line for --keepalive", func() bool { return len(flagLine(p.stderr.String(), "--keepalive")) == 1 })
 	if len(flagLine(p.stderr.String(), "--grace")) != 0 {
-		t.Errorf("the switchboard printed a line for --grace 2m, which is the default:\n%s", p.stderr.String())
+		t.Errorf("the server printed a line for --grace 2m, which is the default:\n%s", p.stderr.String())
 	}
 }
 
@@ -557,7 +557,7 @@ func TestMachinesJSONLivesInTheDataDirectoryWhateverTheLogFlagOrTheTableSays(t *
 		waitPastTheStartPeriod()
 		h := c.asHost()
 		if strings.Contains(listedMachines(t, h), "linux-box") {
-			t.Fatalf("%s: a fresh switchboard lists a machine", how)
+			t.Fatalf("%s: a fresh server lists a machine", how)
 		}
 		h.machine("linux-box")
 		if !exists(c.dataFile("machines.json")) || len(machineNames(t, c.dataFile("machines.json"))) != 1 {
@@ -584,8 +584,8 @@ func TestAMachinesJSONBesideTheFlagLogIsCopiedToTheDataDirectoryAtStartAndTheOld
 	if got := machineNames(t, c.dataFile("machines.json")); strings.Join(got, ",") != strings.Join(wantNames, ",") {
 		t.Errorf("the copy holds %v, want the entries of the old file %v", got, wantNames)
 	}
-	if len(linesNaming(c.switchboardOut(), old, c.dataFile("machines.json"))) == 0 {
-		t.Errorf("no line names both %s and %s:\n%s", old, c.dataFile("machines.json"), c.switchboardOut())
+	if len(linesNaming(c.serverOut(), old, c.dataFile("machines.json"))) == 0 {
+		t.Errorf("no line names both %s and %s:\n%s", old, c.dataFile("machines.json"), c.serverOut())
 	}
 	if !m.registers("alpha") {
 		t.Errorf("the machine that joined before the move no longer registers")
@@ -597,8 +597,8 @@ func TestAMachinesJSONBesideTheFlagLogIsCopiedToTheDataDirectoryAtStartAndTheOld
 	c.mustLandline("server", "down")
 	c.mustLandline("server", "up", "--log", filepath.Join(customDir, "log.jsonl"))
 	waitPastTheStartPeriod()
-	if len(linesNaming(c.switchboardOut(), old)) == 0 {
-		t.Errorf("a start with both files did not name the old file %s:\n%s", old, c.switchboardOut())
+	if len(linesNaming(c.serverOut(), old)) == 0 {
+		t.Errorf("a start with both files did not name the old file %s:\n%s", old, c.serverOut())
 	}
 	if listed := listedMachines(t, h); !strings.Contains(listed, "linux-box") || !strings.Contains(listed, "second-box") {
 		t.Errorf("the second start did not read the data directory's machines.json: %s", listed)
@@ -654,13 +654,13 @@ func TestWhenBothFilesExistTheDataDirectoryOneWinsAndEachStartNamesTheOldOne(t *
 	c.mustLandline("server", "up", "--log", filepath.Join(customDir, "log.jsonl"))
 	waitPastTheStartPeriod()
 	if listed := listedMachines(t, h); !strings.Contains(listed, "new-box") || strings.Contains(listed, "old-box") {
-		t.Errorf("with both files, the switchboard did not read only the data directory's: %s", listed)
+		t.Errorf("with both files, the server did not read only the data directory's: %s", listed)
 	}
 	if oldBox.registers("alpha") || !newBox.registers("bravo") {
 		t.Errorf("with both files, the old file's machine registers or the new file's does not")
 	}
-	if len(linesNaming(c.switchboardOut(), old)) == 0 {
-		t.Errorf("the start did not name the old file %s:\n%s", old, c.switchboardOut())
+	if len(linesNaming(c.serverOut(), old)) == 0 {
+		t.Errorf("the start did not name the old file %s:\n%s", old, c.serverOut())
 	}
 	if stateOf(t, old) != before {
 		t.Errorf("the old machines.json was changed")
@@ -682,7 +682,7 @@ func TestAFailedCopyOfAnOldMachinesJSONExitsOneNamingTheNewFileAndWritesNothing(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(dataDir, 0o700) })
-	result := c.switchboardExit("--log", filepath.Join(customDir, "log.jsonl"))
+	result := c.serverExit("--log", filepath.Join(customDir, "log.jsonl"))
 	if result.code != 1 || !strings.Contains(result.stderr, c.dataFile("machines.json")) {
 		t.Errorf("a failed copy: %d %q, want 1 and a message that names %s", result.code, result.stderr, c.dataFile("machines.json"))
 	}
@@ -705,7 +705,7 @@ func TestAnOldMachinesJSONThatCannotBeReadStopsTheStartAndIsNotCopied(t *testing
 	if err := os.WriteFile(old, []byte("this is not a list of machines\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result := c.switchboardExit("--log", filepath.Join(customDir, "log.jsonl"))
+	result := c.serverExit("--log", filepath.Join(customDir, "log.jsonl"))
 	if result.code != 1 || exists(c.dataFile("machines.json")) {
 		t.Errorf("an unreadable old machines.json: %d %q, new file written %v", result.code, result.stderr, exists(c.dataFile("machines.json")))
 	}
@@ -714,7 +714,7 @@ func TestAnOldMachinesJSONThatCannotBeReadStopsTheStartAndIsNotCopied(t *testing
 	}
 }
 
-func TestRotateSecretStopStartAndTheServiceKeepTheMachinesOfASwitchboardWhoseLogIsInTheServerTable(t *testing.T) {
+func TestRotateSecretStopStartAndTheServiceKeepTheMachinesOfAServerWhoseLogIsInTheServerTable(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "# by hand\nlog = \"~/table-logs/log.jsonl\"\n")
 	c.mustLandline("server", "up")
@@ -723,7 +723,7 @@ func TestRotateSecretStopStartAndTheServiceKeepTheMachinesOfASwitchboardWhoseLog
 	m := h.machine("linux-box")
 	m.registerAgent("alpha")
 	table := serverPart(c.configText())
-	if out, err := h.run("server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := h.run("server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret with no flags, as the menu runs it: %v %s", err, h.clean(out))
 	}
 	if serverPart(c.configText()) != table {
@@ -739,26 +739,26 @@ func TestRotateSecretStopStartAndTheServiceKeepTheMachinesOfASwitchboardWhoseLog
 		t.Errorf("after the menu's Stop then Start, the joined machine is locked out")
 	}
 	c.mustLandline("server", "down")
-	c.startSwitchboard()
+	c.startServer()
 	waitPastTheStartPeriod()
 	if !m.registers("delta") {
 		t.Errorf("under the binary run with no arguments, as the service runs it, the joined machine is locked out")
 	}
 }
 
-func TestRotateSecretAfterAOneRunLogFlagKeepsTheRunningSwitchboardOnItsLogAndKeepsTheMachines(t *testing.T) {
+func TestRotateSecretAfterAOneRunLogFlagKeepsTheRunningServerOnItsLogAndKeepsTheMachines(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "log = \"~/table-logs/log.jsonl\"\n")
 	c.mustLandline("server", "up", "--log", c.path("flag-logs/log.jsonl"))
 	waitPastTheStartPeriod()
 	h := c.asHost()
 	m := h.machine("linux-box")
-	pid := readFileOrFail(t, c.dataFile("switchboard.lock"))
+	pid := readFileOrFail(t, c.dataFile("server.lock"))
 	if out, err := h.run("server", "rotate-secret"); err != nil {
 		t.Fatalf("rotate-secret: %v %s", err, h.clean(out))
 	}
-	if exists(c.path("table-logs/log.jsonl")) || readFileOrFail(t, c.dataFile("switchboard.lock")) != pid {
-		t.Errorf("rotate-secret replaced the running switchboard instead of reloading its secret")
+	if exists(c.path("table-logs/log.jsonl")) || readFileOrFail(t, c.dataFile("server.lock")) != pid {
+		t.Errorf("rotate-secret replaced the running server instead of reloading its secret")
 	}
 	if !m.registers("alpha") {
 		t.Errorf("after the rotation, the joined machine is locked out")
@@ -800,7 +800,7 @@ func TestServerUpWritesMissingTopLevelKeysAboveTheServerTableAndKeepsItsLines(t 
 		t.Errorf("config.toml mode: %v %v", info, err)
 	}
 	if !exists(c.path("table-logs/log.jsonl")) {
-		t.Errorf("up did not start the switchboard on the log of [server]")
+		t.Errorf("up did not start the server on the log of [server]")
 	}
 	if result := c.landline("log"); result.code != 0 {
 		t.Errorf("a client could not read the saved keys: %+v", result)
@@ -867,7 +867,7 @@ func TestASignatureWindowFlagOutsideOneToFiveSecondsStopsTheBinaryWithExitOneBef
 	t.Parallel()
 	for _, bad := range []string{"0s", "500ms", "6s", "60s"} {
 		c := newConfiguredHome(t, "")
-		result := c.switchboardExit("--signature-window", bad)
+		result := c.serverExit("--signature-window", bad)
 		if result.code != 1 || !strings.Contains(result.stderr, "signature-window") {
 			t.Errorf("--signature-window %s: %d %q, want 1 and an error that names signature-window", bad, result.code, result.stderr)
 		}
@@ -875,8 +875,8 @@ func TestASignatureWindowFlagOutsideOneToFiveSecondsStopsTheBinaryWithExitOneBef
 			t.Errorf("--signature-window %s: something listens at %s", bad, c.addr)
 		}
 		up := c.landline("server", "up", "--signature-window", bad)
-		if up.code == 0 || answers(c.addr) || exists(c.dataFile("switchboard.pid")) {
-			t.Errorf("server up --signature-window %s: %d, want a refusal that starts no switchboard", bad, up.code)
+		if up.code == 0 || answers(c.addr) || exists(c.dataFile("server.pid")) {
+			t.Errorf("server up --signature-window %s: %d, want a refusal that starts no server", bad, up.code)
 		}
 	}
 }
@@ -889,18 +889,18 @@ func TestTheBinaryExitsThreeWhenItCannotListenAndOneWhenItFailsToStartForAnother
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { taken.Close() })
-	if result := c.switchboardExit("--addr", taken.Addr().String()); result.code != 3 {
+	if result := c.serverExit("--addr", taken.Addr().String()); result.code != 3 {
 		t.Errorf("an address another process holds: %d %q, want 3", result.code, result.stderr)
 	}
 	blocker := c.path("a-file")
 	if err := os.WriteFile(blocker, []byte("not a folder\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result := c.switchboardExit("--log", filepath.Join(blocker, "log.jsonl")); result.code != 1 {
+	if result := c.serverExit("--log", filepath.Join(blocker, "log.jsonl")); result.code != 1 {
 		t.Errorf("a log that cannot be opened: %d %q, want 1", result.code, result.stderr)
 	}
 	c.writeTable("signature-window = \"6s\"\n")
-	if result := c.switchboardExit(); result.code != 1 {
+	if result := c.serverExit(); result.code != 1 {
 		t.Errorf("a signature-window of 6s in [server]: %d %q, want 1", result.code, result.stderr)
 	}
 }

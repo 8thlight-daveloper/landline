@@ -27,7 +27,7 @@ type Observed struct {
 	Failure         string
 	NoCredential    bool
 	Agents          []agentsview.Row
-	Switchboard     model.Switchboard
+	Server          model.Server
 	LandlineFound   bool
 }
 
@@ -59,7 +59,7 @@ func Observe(source Source, landlineFound bool) Observed {
 	observed.Reachable = true
 	observed.Agents = agentsview.Build(agents)
 	if err == nil && known {
-		observed.Switchboard = model.Switchboard{
+		observed.Server = model.Server{
 			Known: true,
 			Build: buildinfo.Clean(buildinfo.Build{Version: build.Version, Commit: build.Commit}),
 		}
@@ -177,7 +177,7 @@ func (s *Session) Menu() model.Menu {
 	defer s.mu.Unlock()
 	return model.Build(model.Input{
 		Address: s.address, Local: s.local, Reachable: s.observed.Reachable, Agents: s.observed.Agents,
-		Switchboard: s.observed.Switchboard, App: s.app, LandlineFound: s.observed.LandlineFound,
+		Server: s.observed.Server, App: s.app, LandlineFound: s.observed.LandlineFound,
 		Busy: s.busy, LogExists: s.observed.LogExists, Notice: s.notice, Failure: s.observed.Failure, NoCredential: s.observed.NoCredential,
 	})
 }

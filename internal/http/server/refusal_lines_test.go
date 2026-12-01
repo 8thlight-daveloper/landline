@@ -22,7 +22,7 @@ const (
 	unknownNameReason   = "no active machine has that name"
 	mismatchReason      = "the signature does not match its key"
 	replayedReason      = "the signature was already used"
-	startPeriodReason   = "it signed before the switchboard's start period ended"
+	startPeriodReason   = "it signed before the server's start period ended"
 	unreadableReason    = "the signature header cannot be read"
 	secondMinuteStart   = "2026-11-10T12:01:00Z"
 	notLoggedLineFormat = "%s %d more refused signed requests in the last minute were not logged"
@@ -153,7 +153,7 @@ func refusalLine(at, name, reason string) string {
 	return at + " refused a signed request from machine " + name + ": " + reason
 }
 
-func TestEachKindOfRefusedSignedRequestWritesOneLineWithTheSwitchboardsTimeToTheSecondTheNameAndTheRealReason(t *testing.T) {
+func TestEachKindOfRefusedSignedRequestWritesOneLineWithTheServersTimeToTheSecondTheNameAndTheRealReason(t *testing.T) {
 	rig := startRefusing(t)
 	key := rig.joinMachine("linux-box")
 	otherKey := rig.joinMachine("other-box")
@@ -180,8 +180,8 @@ func TestEachKindOfRefusedSignedRequestWritesOneLineWithTheSwitchboardsTimeToThe
 		refusalLine("2026-11-10T12:00:20Z", "linux-box", mismatchReason),
 		refusalLine("2026-11-10T12:00:20Z", "other-box", replayedReason),
 		refusalLine("2026-11-10T12:00:20Z", "ghost", unknownNameReason),
-		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the switchboard's"),
-		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds behind the switchboard's"),
+		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the server's"),
+		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds behind the server's"),
 		refusalLine("2026-11-10T12:00:20Z", "(no name)", unreadableReason),
 		refusalLine("2026-11-10T12:00:20Z", "(not a valid machine name)", unknownNameReason),
 	}
@@ -236,7 +236,7 @@ func TestTheSamePairTwiceInAMinuteWritesOneLineAndADifferentReasonOrNameWritesAn
 	lines := rig.requireLines(3)
 	want := []string{
 		refusalLine("2026-11-10T12:00:20Z", "ghost", unknownNameReason),
-		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the switchboard's"),
+		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the server's"),
 		refusalLine("2026-11-10T12:00:20Z", "other", unknownNameReason),
 	}
 	for i := range want {
@@ -405,7 +405,7 @@ func TestTheNameOnALineIsTheTokenTheHeaderParserReadsAndNothingIsDecoded(t *test
 	rig.sendRawNameField(`name=nonce-box, `, 0)
 	want := []string{
 		refusalLine("2026-11-10T12:00:20Z", "(not a valid machine name)", unknownNameReason),
-		refusalLine("2026-11-10T12:00:20Z", "(not a valid machine name)", "its clock is 40 seconds ahead of the switchboard's"),
+		refusalLine("2026-11-10T12:00:20Z", "(not a valid machine name)", "its clock is 40 seconds ahead of the server's"),
 		refusalLine("2026-11-10T12:00:20Z", "alpha", unknownNameReason),
 		refusalLine("2026-11-10T12:00:20Z", "bravo", unknownNameReason),
 		refusalLine("2026-11-10T12:00:20Z", "nonce-box", unknownNameReason),
@@ -447,8 +447,8 @@ func TestThePairIsTheShownNameAndTheReasonWithItsDirectionAndNotTheSecondsOrTheR
 	got := rig.requireLines(3)
 	want := []string{
 		refusalLine("2026-11-10T12:00:20Z", "(not a valid machine name)", unknownNameReason),
-		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the switchboard's"),
-		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds behind the switchboard's"),
+		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds ahead of the server's"),
+		refusalLine("2026-11-10T12:00:20Z", "ghost", "its clock is 30 seconds behind the server's"),
 	}
 	for i := range want {
 		if got[i] != want[i] {

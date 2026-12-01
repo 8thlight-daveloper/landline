@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	oldSwitchboardSecret = "old-secret-old-secret-0001"
-	newSwitchboardSecret = "new-secret-new-secret-0002"
+	oldServerSecret = "old-secret-old-secret-0001"
+	newServerSecret = "new-secret-new-secret-0002"
 )
 
 type seenAuthorizations struct {
@@ -45,7 +45,7 @@ func (s *seenAuthorizations) containing(text string) []string {
 	return found
 }
 
-func writeSwitchboardConfig(t *testing.T, home, address, secretText string) {
+func writeServerConfig(t *testing.T, home, address, secretText string) {
 	t.Helper()
 	host, port, err := net.SplitHostPort(strings.TrimPrefix(address, "http://"))
 	if err != nil {
@@ -71,13 +71,13 @@ func homeOnlyFromConfig(t *testing.T) string {
 	return home
 }
 
-func TestAfterTheConfigNamesANewSwitchboardTheScreenRegistersThereAndTheOldAddressNeverReceivesTheNewSecret(t *testing.T) {
+func TestAfterTheConfigNamesANewServerTheScreenRegistersThereAndTheOldAddressNeverReceivesTheNewSecret(t *testing.T) {
 	home := homeOnlyFromConfig(t)
 	var newSeen seenAuthorizations
 	newer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		newSeen.add(r)
 		switch {
-		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+newSwitchboardSecret:
+		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+newServerSecret:
 			w.Write([]byte(`{"token":"new-observer-token"}`))
 		case r.URL.Path == "/v1/agents" && r.Header.Get("Authorization") == "Bearer new-observer-token":
 			w.Write([]byte(`[{"id":"bravo","harness":"codex","host":"mac","connected":true}]`))
@@ -90,36 +90,36 @@ func TestAfterTheConfigNamesANewSwitchboardTheScreenRegistersThereAndTheOldAddre
 	older := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		oldSeen.add(r)
 		switch {
-		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldSwitchboardSecret:
+		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldServerSecret:
 			w.Write([]byte(`{"token":"old-observer-token"}`))
 		case r.URL.Path == "/v1/agents":
-			writeSwitchboardConfig(t, home, newer.URL, newSwitchboardSecret)
+			writeServerConfig(t, home, newer.URL, newServerSecret)
 			w.WriteHeader(http.StatusUnauthorized)
 		default:
 			w.WriteHeader(http.StatusUnauthorized)
 		}
 	}))
 	t.Cleanup(older.Close)
-	writeSwitchboardConfig(t, home, older.URL, oldSwitchboardSecret)
+	writeServerConfig(t, home, older.URL, oldServerSecret)
 
 	var out, errs bytes.Buffer
 	run([]string{"agents", "--json"}, &out, &errs)
 
-	if leaked := oldSeen.containing(newSwitchboardSecret); len(leaked) > 0 {
-		t.Errorf("the old switchboard received the new switchboard's secret %d times", len(leaked))
+	if leaked := oldSeen.containing(newServerSecret); len(leaked) > 0 {
+		t.Errorf("the old server received the new server's secret %d times", len(leaked))
 	}
 	if leaked := oldSeen.containing("new-observer-token"); len(leaked) > 0 {
-		t.Errorf("the old switchboard received the new switchboard's observer token %d times", len(leaked))
+		t.Errorf("the old server received the new server's observer token %d times", len(leaked))
 	}
-	if registered := newSeen.containing("/v1/observers Bearer " + newSwitchboardSecret); len(registered) == 0 {
+	if registered := newSeen.containing("/v1/observers Bearer " + newServerSecret); len(registered) == 0 {
 		t.Errorf("the screen never registered at the address the config names now")
 	}
 	if !strings.Contains(out.String(), "bravo") {
-		t.Errorf("the screen does not list the new switchboard's agents: out %q err %q", out.String(), errs.String())
+		t.Errorf("the screen does not list the new server's agents: out %q err %q", out.String(), errs.String())
 	}
 }
 
-func TestAfterTheConfigNamesANewSwitchboardTheScreenSignsOnlyForTheNewAddress(t *testing.T) {
+func TestAfterTheConfigNamesANewServerTheScreenSignsOnlyForTheNewAddress(t *testing.T) {
 	home := homeOnlyFromConfig(t)
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestAfterTheConfigNamesANewSwitchboardTheScreenSignsOnlyForTheNewAddress(t 
 	older := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		oldSeen.add(r)
 		switch {
-		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldSwitchboardSecret:
+		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldServerSecret:
 			w.Write([]byte(`{"token":"old-observer-token"}`))
 		case r.URL.Path == "/v1/agents":
 			host, port, _ := net.SplitHostPort(strings.TrimPrefix(newer.URL, "http://"))
@@ -155,19 +155,19 @@ func TestAfterTheConfigNamesANewSwitchboardTheScreenSignsOnlyForTheNewAddress(t 
 		}
 	}))
 	t.Cleanup(older.Close)
-	writeSwitchboardConfig(t, home, older.URL, oldSwitchboardSecret)
+	writeServerConfig(t, home, older.URL, oldServerSecret)
 
 	var out, errs bytes.Buffer
 	run([]string{"agents", "--json"}, &out, &errs)
 
 	if signed := oldSeen.containing("Landline-Machine"); len(signed) > 0 {
-		t.Errorf("the old switchboard received %d requests signed with the key that the config now pairs with another switchboard", len(signed))
+		t.Errorf("the old server received %d requests signed with the key that the config now pairs with another server", len(signed))
 	}
 	if registered := newSeen.containing("/v1/observers Landline-Machine name=linux-box,"); len(registered) == 0 {
 		t.Errorf("the screen never registered with its key at the address the config names now")
 	}
 	var view struct{ Agents []struct{ ID string } }
 	if json.Unmarshal(out.Bytes(), &view) != nil || len(view.Agents) != 1 || view.Agents[0].ID != "bravo" {
-		t.Errorf("the screen does not list the new switchboard's agents: out %q err %q", out.String(), errs.String())
+		t.Errorf("the screen does not list the new server's agents: out %q err %q", out.String(), errs.String())
 	}
 }

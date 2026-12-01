@@ -2,7 +2,7 @@
 category: behavior
 status: accepted
 approval: person
-affects: [agent/registry, message/router, switchboard/server, mcp/server, client/http, cli/command, agent/viewer, menubar/viewer]
+affects: [agent/registry, message/router, http/server, mcp/server, client/http, cli/command, agent/viewer, menubar/viewer]
 builds-on: ['0060', '0080', '0090', '0140']
 partly-supersedes: ['0060', '0080']
 note: Drafted on 2026-11-16. It renames handle to id and label to project everywhere, changes how a send resolves a name, adds the task attribute and a route for it, and rewrites what the register tool tells an agent. It has privacy, security, and behavior consequences, and its owner approved it.

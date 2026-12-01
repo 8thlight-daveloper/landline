@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/8thlight-daveloper/landline/internal/cli/command"
+	"github.com/8thlight-daveloper/landline/internal/http/server"
 	"github.com/8thlight-daveloper/landline/internal/log/store"
-	"github.com/8thlight-daveloper/landline/internal/switchboard/server"
 )
 
 var (
@@ -24,7 +24,7 @@ var (
 	date    = ""
 )
 
-const name = "landline-switchboard"
+const name = "landline-server"
 
 const listeningLinePrefix = name + ": listening on "
 
@@ -47,10 +47,10 @@ func run(args []string) int {
 		ConfigDir: filepath.Join(home, ".config", "landline"), Home: home, Host: host,
 	}
 	if _, err := os.Lstat(command.MachineKeyPath(env)); err == nil {
-		say(command.MachineKeyPath(env) + " exists, so this home joined a switchboard and does not run one. Remove it and the machine line in config.toml before running a switchboard here")
+		say(command.MachineKeyPath(env) + " exists, so this home joined a server and does not run one. Remove it and the machine line in config.toml before running a server here")
 		return 1
 	}
-	values, err := command.FlagValues(args, command.SwitchboardFlags...)
+	values, err := command.FlagValues(args, command.ServerFlags...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %s\nusage: %s [--addr A] [--log PATH] [--host H] [--keepalive D] [--delivery-timeout D] [--grace D] [--invite-lifetime D] [--signature-window D]\n       %s version\n", name, command.Printable(err.Error()), name, name)
 		return 2
@@ -70,7 +70,7 @@ func run(args []string) int {
 		say(err)
 		return 1
 	}
-	settings, flagLines, err := command.SwitchboardSettings(env, values)
+	settings, flagLines, err := command.ServerSettingsFrom(env, values)
 	if err != nil {
 		say(err)
 		return 1
@@ -82,7 +82,7 @@ func run(args []string) int {
 	warnIfExposed(addr)
 	dataDirectory := filepath.Dir(command.DefaultLogPath(env))
 	machinesPath := filepath.Join(dataDirectory, "machines.json")
-	lockPath := command.SwitchboardLockPath(env)
+	lockPath := command.ServerLockPath(env)
 	oldMachinesPath := filepath.Join(filepath.Dir(logPath), "machines.json")
 	lock, err := server.LockDataDirectory(lockPath)
 	if err != nil {
@@ -127,7 +127,7 @@ func run(args []string) int {
 		say("there is no secret. Run landline server up, or set LANDLINE_SECRET")
 		return 1
 	}
-	switchboard, err := server.New(server.Config{
+	server, err := server.New(server.Config{
 		Secret: secret, Host: host,
 		KeepaliveInterval: timing.Keepalive, DeliveryTimeout: timing.DeliveryTimeout, Grace: timing.Grace,
 		InviteLifetime: timing.InviteLifetime, SignatureWindow: timing.SignatureWindow,
@@ -145,12 +145,12 @@ func run(args []string) int {
 		say(fmt.Sprintf("cannot listen on %s: %v", addr, err))
 		return command.ExitCannotListen
 	}
-	switchboard.Listening()
+	server.Listening()
 	ready.announce()
-	go reloadOnEveryHangUp(hangUps, switchboard, env, secretFromEnvironment)
+	go reloadOnEveryHangUp(hangUps, server, env, secretFromEnvironment)
 	fmt.Fprint(os.Stderr, command.BannerFor(os.Stderr))
 	fmt.Fprintln(os.Stderr, listeningLinePrefix+command.Printable(fmt.Sprintf("%s, host %q, log %s%s", listener.Addr(), host, logPath, asGiven(addr, listener.Addr().String(), resolved))))
-	srv := &http.Server{Handler: switchboard.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 	if err := srv.Serve(listener); err != nil {
 		say(err)
 		return 1
@@ -158,13 +158,13 @@ func run(args []string) int {
 	return 0
 }
 
-func reloadOnEveryHangUp(hangUps <-chan os.Signal, switchboard *server.Server, env command.Env, secretFromEnvironment bool) {
+func reloadOnEveryHangUp(hangUps <-chan os.Signal, server *server.Server, env command.Env, secretFromEnvironment bool) {
 	for range hangUps {
-		say(reloadSecret(switchboard, env, secretFromEnvironment))
+		say(reloadSecret(server, env, secretFromEnvironment))
 	}
 }
 
-func reloadSecret(switchboard *server.Server, env command.Env, secretFromEnvironment bool) string {
+func reloadSecret(server *server.Server, env command.Env, secretFromEnvironment bool) string {
 	if secretFromEnvironment {
 		return "kept the secret in use, because it comes from LANDLINE_SECRET and not from config.toml"
 	}
@@ -175,7 +175,7 @@ func reloadSecret(switchboard *server.Server, env command.Env, secretFromEnviron
 	if saved.Secret == "" {
 		return "kept the secret in use, because config.toml holds no secret"
 	}
-	changed, err := switchboard.ReplaceSecret(saved.Secret)
+	changed, err := server.ReplaceSecret(saved.Secret)
 	switch {
 	case err != nil:
 		return "kept the secret in use, because the secret in config.toml cannot be used: " + err.Error()
@@ -227,6 +227,6 @@ func warnIfExposed(addr string) {
 		return
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		say(fmt.Sprintf("warning: %s is not a loopback address. The switchboard speaks plain HTTP, so tokens and messages cross the network in the clear. Prefer localhost and a tunnel.", addr))
+		say(fmt.Sprintf("warning: %s is not a loopback address. The server speaks plain HTTP, so tokens and messages cross the network in the clear. Prefer localhost and a tunnel.", addr))
 	}
 }

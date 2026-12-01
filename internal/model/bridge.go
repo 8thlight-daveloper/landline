@@ -33,4 +33,4 @@ type SessionError struct {
 
 func (e *SessionError) Error() string { return e.Text }
 
-var ErrDeliveryGone = errors.New("the switchboard holds no delivery with that id")
+var ErrDeliveryGone = errors.New("the server holds no delivery with that id")

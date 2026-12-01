@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	oldSwitchboardSecret = "old-secret-old-secret-0001"
-	newSwitchboardSecret = "new-secret-new-secret-0002"
+	oldServerSecret = "old-secret-old-secret-0001"
+	newServerSecret = "new-secret-new-secret-0002"
 )
 
 type seenAuthorizations struct {
@@ -46,7 +46,7 @@ func (s *seenAuthorizations) containing(text string) []string {
 
 func configDirectory(home string) string { return filepath.Join(home, ".config", "landline") }
 
-func writeSwitchboardConfig(t *testing.T, home, address, secretText string) {
+func writeServerConfig(t *testing.T, home, address, secretText string) {
 	t.Helper()
 	host, port, err := net.SplitHostPort(strings.TrimPrefix(address, "http://"))
 	if err != nil {
@@ -72,7 +72,7 @@ func homeOnlyFromConfig(t *testing.T) string {
 	return home
 }
 
-func newSwitchboardAnswering(t *testing.T, seen *seenAuthorizations, accepts func(*http.Request) bool) *httptest.Server {
+func newServerAnswering(t *testing.T, seen *seenAuthorizations, accepts func(*http.Request) bool) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen.add(r)
@@ -93,12 +93,12 @@ func newSwitchboardAnswering(t *testing.T, seen *seenAuthorizations, accepts fun
 	return server
 }
 
-func oldSwitchboardThatMovesTheConfig(t *testing.T, seen *seenAuthorizations, move func()) *httptest.Server {
+func oldServerThatMovesTheConfig(t *testing.T, seen *seenAuthorizations, move func()) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen.add(r)
 		switch {
-		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldSwitchboardSecret:
+		case r.URL.Path == "/v1/observers" && r.Header.Get("Authorization") == "Bearer "+oldServerSecret:
 			w.Write([]byte(`{"token":"old-observer-token"}`))
 		case r.URL.Path == "/v1/agents" && r.Header.Get("Authorization") == "Bearer old-observer-token":
 			move()
@@ -111,51 +111,51 @@ func oldSwitchboardThatMovesTheConfig(t *testing.T, seen *seenAuthorizations, mo
 	return server
 }
 
-func TestAfterTheConfigNamesANewSwitchboardTheMenuBarRegistersThereAndTheOldAddressNeverReceivesTheNewSecret(t *testing.T) {
+func TestAfterTheConfigNamesANewServerTheMenuBarRegistersThereAndTheOldAddressNeverReceivesTheNewSecret(t *testing.T) {
 	home := homeOnlyFromConfig(t)
 	var newSeen, oldSeen seenAuthorizations
-	newer := newSwitchboardAnswering(t, &newSeen, func(r *http.Request) bool {
-		return r.Header.Get("Authorization") == "Bearer "+newSwitchboardSecret
+	newer := newServerAnswering(t, &newSeen, func(r *http.Request) bool {
+		return r.Header.Get("Authorization") == "Bearer "+newServerSecret
 	})
-	older := oldSwitchboardThatMovesTheConfig(t, &oldSeen, func() { writeSwitchboardConfig(t, home, newer.URL, newSwitchboardSecret) })
-	writeSwitchboardConfig(t, home, older.URL, oldSwitchboardSecret)
+	older := oldServerThatMovesTheConfig(t, &oldSeen, func() { writeServerConfig(t, home, newer.URL, newServerSecret) })
+	writeServerConfig(t, home, older.URL, oldServerSecret)
 
 	var out, errs bytes.Buffer
 	run([]string{"menu", "--text"}, &out, &errs)
 
-	if leaked := oldSeen.containing(newSwitchboardSecret); len(leaked) > 0 {
-		t.Errorf("the old switchboard received the new switchboard's secret %d times", len(leaked))
+	if leaked := oldSeen.containing(newServerSecret); len(leaked) > 0 {
+		t.Errorf("the old server received the new server's secret %d times", len(leaked))
 	}
 	if leaked := oldSeen.containing("new-observer-token"); len(leaked) > 0 {
-		t.Errorf("the old switchboard received the new switchboard's observer token %d times", len(leaked))
+		t.Errorf("the old server received the new server's observer token %d times", len(leaked))
 	}
-	if registered := newSeen.containing("/v1/observers Bearer " + newSwitchboardSecret); len(registered) == 0 {
+	if registered := newSeen.containing("/v1/observers Bearer " + newServerSecret); len(registered) == 0 {
 		t.Errorf("the menu bar never registered at the address the config names now")
 	}
 }
 
-func TestAfterTheConfigNamesANewSwitchboardTheMenuBarSignsOnlyForTheNewAddress(t *testing.T) {
+func TestAfterTheConfigNamesANewServerTheMenuBarSignsOnlyForTheNewAddress(t *testing.T) {
 	home := homeOnlyFromConfig(t)
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var newSeen, oldSeen seenAuthorizations
-	newer := newSwitchboardAnswering(t, &newSeen, func(r *http.Request) bool {
+	newer := newServerAnswering(t, &newSeen, func(r *http.Request) bool {
 		return strings.HasPrefix(r.Header.Get("Authorization"), "Landline-Machine name=linux-box,")
 	})
-	older := oldSwitchboardThatMovesTheConfig(t, &oldSeen, func() {
+	older := oldServerThatMovesTheConfig(t, &oldSeen, func() {
 		host, port, _ := net.SplitHostPort(strings.TrimPrefix(newer.URL, "http://"))
 		os.WriteFile(filepath.Join(configDirectory(home), "machine.key"), []byte(base64.StdEncoding.EncodeToString(key.Seed())+"\n"), 0o600)
 		os.WriteFile(filepath.Join(configDirectory(home), "config.toml"), []byte(fmt.Sprintf("host = %q\nport = %s\nmachine = \"linux-box\"\n", host, port)), 0o600)
 	})
-	writeSwitchboardConfig(t, home, older.URL, oldSwitchboardSecret)
+	writeServerConfig(t, home, older.URL, oldServerSecret)
 
 	var out, errs bytes.Buffer
 	run([]string{"menu", "--text"}, &out, &errs)
 
 	if signed := oldSeen.containing("Landline-Machine"); len(signed) > 0 {
-		t.Errorf("the old switchboard received %d requests signed with the key that the config now pairs with another switchboard", len(signed))
+		t.Errorf("the old server received %d requests signed with the key that the config now pairs with another server", len(signed))
 	}
 	if registered := newSeen.containing("/v1/observers Landline-Machine name=linux-box,"); len(registered) == 0 {
 		t.Errorf("the menu bar never registered with its key at the address the config names now")

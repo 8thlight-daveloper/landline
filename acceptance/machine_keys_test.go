@@ -375,7 +375,7 @@ func TestInviteMachinesAndRevokeFailWhenTheSharedSecretIsWrong(t *testing.T) {
 	}
 }
 
-func TestAdminCommandsKeepUsingTheSharedSecretWhenAKeyFileIsAlsoPresentOnTheSwitchboardMachine(t *testing.T) {
+func TestAdminCommandsKeepUsingTheSharedSecretWhenAKeyFileIsAlsoPresentOnTheServerMachine(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	m := h.machine("linux-box")
@@ -393,7 +393,7 @@ func TestAdminCommandsKeepUsingTheSharedSecretWhenAKeyFileIsAlsoPresentOnTheSwit
 	h.invite("other-box")
 }
 
-func TestAMachineThatHoldsOnlyAKeyCannotInviteListOrRevokeAndTheSwitchboardIsUnchanged(t *testing.T) {
+func TestAMachineThatHoldsOnlyAKeyCannotInviteListOrRevokeAndTheServerIsUnchanged(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	m := h.machine("linux-box")
@@ -545,7 +545,7 @@ func TestAWrongCodeSaysInvalidOrExpiredAndChangesNoFileOnTheMachineNotEvenAnExis
 	}
 }
 
-func TestAJoinToASwitchboardThatIsNotThereFailsAndChangesNoFile(t *testing.T) {
+func TestAJoinToAServerThatIsNotThereFailsAndChangesNoFile(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	h.machine("control-box")
@@ -635,7 +635,7 @@ func TestACodeIsReadWithoutTheHyphenAndInAnyCase(t *testing.T) {
 	}
 }
 
-func TestRestartingTheSwitchboardCancelsWaitingInvites(t *testing.T) {
+func TestRestartingTheServerCancelsWaitingInvites(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	code := h.invite("linux-box")
@@ -914,7 +914,7 @@ func TestMachinesJsonSitsNextToTheLogIsOwnerOnlyAndHoldsTheNameTheKeyAndAUTCTime
 	}
 }
 
-func TestNoSwitchboardFileHoldsAnInviteCodeInEitherSpellingATriedCodeAKeySeedOrTheSharedSecret(t *testing.T) {
+func TestNoServerFileHoldsAnInviteCodeInEitherSpellingATriedCodeAKeySeedOrTheSharedSecret(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	code := h.invite("linux-box")
@@ -936,7 +936,7 @@ func TestNoSwitchboardFileHoldsAnInviteCodeInEitherSpellingATriedCodeAKeySeedOrT
 	}
 }
 
-func TestMachinesSurviveARestartOfTheSwitchboardAndKeepWorking(t *testing.T) {
+func TestMachinesSurviveARestartOfTheServerAndKeepWorking(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	m := h.machine("linux-box")
@@ -983,7 +983,7 @@ func TestAnMCPProcessOnAMachineWithOnlyAKeyRegistersAndListsItselfAmongTheAgents
 	}
 }
 
-func TestTheMenuBarOnAMachineWithOnlyAKeyReachesTheSwitchboard(t *testing.T) {
+func TestTheMenuBarOnAMachineWithOnlyAKeyReachesTheServer(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	m := h.machine("linux-box")
@@ -991,7 +991,7 @@ func TestTheMenuBarOnAMachineWithOnlyAKeyReachesTheSwitchboard(t *testing.T) {
 	cmd := exec.Command(menubarBinary(t, defaultFlags(t)), "menu", "--text")
 	cmd.Dir, cmd.Env = m.home, m.env
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.Contains(string(out), "Switchboard unreachable") || !strings.Contains(string(out), "alpha") {
+	if err != nil || strings.Contains(string(out), "Server unreachable") || !strings.Contains(string(out), "alpha") {
 		t.Fatalf("menubar --text: %v\n%s", err, safe(string(out)))
 	}
 }
@@ -1018,7 +1018,7 @@ func TestTheEnvironmentSecretComesFirstThenTheKeyThenTheSecretInTheFileForTheCom
 	}
 	menuWrong := exec.Command(menubarBinary(t, defaultFlags(t)), "menu", "--text")
 	menuWrong.Dir, menuWrong.Env = m.home, wrong
-	if out, _ := menuWrong.CombinedOutput(); !strings.Contains(string(out), "Switchboard unreachable") {
+	if out, _ := menuWrong.CombinedOutput(); !strings.Contains(string(out), "Server unreachable") {
 		t.Errorf("the menu bar: a wrong LANDLINE_SECRET did not win over the key: %s", safe(string(out)))
 	}
 	right := append(append([]string{}, m.env...), "LANDLINE_SECRET="+h.secret)
@@ -1046,12 +1046,12 @@ func TestTheEnvironmentSecretComesFirstThenTheKeyThenTheSecretInTheFileForTheCom
 	m.registerAgent("alpha")
 	menu := exec.Command(menubarBinary(t, defaultFlags(t)), "menu", "--text")
 	menu.Dir, menu.Env = m.home, m.env
-	if out, err := menu.CombinedOutput(); err != nil || strings.Contains(string(out), "Switchboard unreachable") || !strings.Contains(string(out), "alpha") {
+	if out, err := menu.CombinedOutput(); err != nil || strings.Contains(string(out), "Server unreachable") || !strings.Contains(string(out), "alpha") {
 		t.Errorf("the menu bar: a stale secret in the file beat a working key: %v\n%s", err, safe(string(out)))
 	}
 }
 
-const noCredential = "there is no switchboard credential"
+const noCredential = "there is no server credential"
 
 func TestEveryClientWithAHostAndNoSecretAndNoKeyPrintsTheSameMessageThatNamesJoinAndTheSecret(t *testing.T) {
 	t.Parallel()
@@ -1363,7 +1363,7 @@ func TestRotateSecretLeavesMachinesWorkingWithoutAJoinAndTheirMCPProcessesRegist
 	}
 	before := readFileOrFail(t, m.keyPath())
 	out, err := h.run("server", "rotate-secret")
-	if err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, h.clean(out))
 	}
 	if readFileOrFail(t, m.keyPath()) != before {
@@ -1591,7 +1591,7 @@ func TestASignatureTimedBeforeARestartIsRefusedAfterItAndOneTimedPastTheStartPer
 	early := time.Now().Add(-4 * time.Second).Unix()
 	h.restartWithoutWaiting()
 	if status := h.signedStatus(m, early, "POST", "/v1/register", registerBody("alpha")); !refused(status) {
-		t.Errorf("a signature timed 4 seconds before the switchboard restarted answered %d", status)
+		t.Errorf("a signature timed 4 seconds before the server restarted answered %d", status)
 	}
 	waitPastTheStartPeriod()
 	if status := h.signedStatus(m, time.Now().Unix(), "POST", "/v1/register", registerBody("alpha")); status != http.StatusOK {
@@ -1921,7 +1921,7 @@ func TestNeitherAMachinesSeedNorTheSharedSecretCrossesTheNetworkWhenItJoinsRegis
 	}
 }
 
-func TestAdminCommandsSendTheSharedSecretAndTheSwitchboardRefusesTheSameRequestsSignedByAMachineKey(t *testing.T) {
+func TestAdminCommandsSendTheSharedSecretAndTheServerRefusesTheSameRequestsSignedByAMachineKey(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	machine := h.machine("linux-box")
@@ -2237,7 +2237,7 @@ func TestAJoinThatCannotSaveAfterTheCodeWasRedeemedKeepsTheEarlierKeyAndConfigAn
 	}
 }
 
-func TestAJoinAgainstASwitchboardThatAnswersWithAMachineNameBreakingTheNameRuleSavesNothing(t *testing.T) {
+func TestAJoinAgainstAServerThatAnswersWithAMachineNameBreakingTheNameRuleSavesNothing(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	hostile := "a\"\nhost = \"evil.example\"\nsecret = \"x"
@@ -2259,7 +2259,7 @@ func TestAJoinAgainstASwitchboardThatAnswersWithAMachineNameBreakingTheNameRuleS
 	}
 }
 
-func TestAdministrationCommandsRefuseWhenLandlineURLNamesAnotherMachineAndLeaveTheSwitchboardAlone(t *testing.T) {
+func TestAdministrationCommandsRefuseWhenLandlineURLNamesAnotherMachineAndLeaveTheServerAlone(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	h.machine("linux-box")
@@ -2268,7 +2268,7 @@ func TestAdministrationCommandsRefuseWhenLandlineURLNamesAnotherMachineAndLeaveT
 		out, err := runIn(t, h.bin, env, h.home, args...)
 		lower := strings.ToLower(out)
 		if exitCodeOf(err) != 1 || !strings.Contains(out, "203.0.113.9") || joinCommandLine.MatchString(strings.TrimSpace(out)) ||
-			strings.Contains(lower, "dial") || strings.Contains(lower, "timeout") || strings.Contains(lower, "refused by the switchboard") {
+			strings.Contains(lower, "dial") || strings.Contains(lower, "timeout") || strings.Contains(lower, "refused by the server") {
 			t.Errorf("%v: exit %d, want 1 with a refusal that names the address: %q", args, exitCodeOf(err), safe(out))
 		}
 	}
@@ -2350,7 +2350,7 @@ func changedFiles(before, after map[string]string) []string {
 
 var refusalOnly = regexp.MustCompile(`^([a-z ]+: )?` + regexp.QuoteMeta(invalidCode) + `$`)
 
-func TestRevokeAllIsSavedSoNoMachineIsListedOrCanSignAfterARestartOfTheSwitchboard(t *testing.T) {
+func TestRevokeAllIsSavedSoNoMachineIsListedOrCanSignAfterARestartOfTheServer(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	machines := []*machineRig{h.machine("one-box"), h.machine("two-box")}
@@ -2380,7 +2380,7 @@ func TestRevokeAllIsSavedSoNoMachineIsListedOrCanSignAfterARestartOfTheSwitchboa
 	}
 }
 
-func TestAFailedJoinWithACodePrintsTheSwitchboardsRefusalAndNothingMoreAboutWhyAndNeverEchoesTheCode(t *testing.T) {
+func TestAFailedJoinWithACodePrintsTheServersRefusalAndNothingMoreAboutWhyAndNeverEchoesTheCode(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	h.invite("linux-box")
@@ -2392,7 +2392,7 @@ func TestAFailedJoinWithACodePrintsTheSwitchboardsRefusalAndNothingMoreAboutWhyA
 		}
 		line := strings.TrimSuffix(out, "\n")
 		if !refusalOnly.MatchString(line) {
-			t.Errorf("a failed join with %q printed %q, want only the switchboard's message %q", typed, line, invalidCode)
+			t.Errorf("a failed join with %q printed %q, want only the server's message %q", typed, line, invalidCode)
 		}
 		for _, echoed := range []string{wrong, strings.ToLower(wrong), strings.ReplaceAll(wrong, "-", ""), strings.ToLower(strings.ReplaceAll(wrong, "-", ""))} {
 			if strings.Contains(out, echoed) {
@@ -2449,7 +2449,7 @@ func TestAKeyFileWithExtraLinesStillWorksForLogAndRegisterAndAMalformedFirstLine
 	}
 }
 
-func TestTheCreatedDateOfAMachineIsTheUTCDateWhateverTheLocalTimeZoneOfTheSwitchboardAndTheCommand(t *testing.T) {
+func TestTheCreatedDateOfAMachineIsTheUTCDateWhateverTheLocalTimeZoneOfTheServerAndTheCommand(t *testing.T) {
 	t.Parallel()
 	for _, zone := range []string{"Pacific/Kiritimati", "Etc/GMT+12"} {
 		zone := zone
@@ -2544,12 +2544,12 @@ func TestJoinWithAnEmptyCodeIsAnErrorThatNeverAsksForASecretAndChangesNoFile(t *
 	}
 }
 
-func TestInviteRunWithALandlineURLThatNamesAnotherLocalPortOfTheSwitchboardPrintsAJoinLineWithThatPort(t *testing.T) {
+func TestInviteRunWithALandlineURLThatNamesAnotherLocalPortOfTheServerPrintsAJoinLineWithThatPort(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	proxy := startProxy(t, h.addr)
 	if proxy.port == h.port {
-		t.Fatal("the proxy listens on the switchboard's own port")
+		t.Fatal("the proxy listens on the server's own port")
 	}
 	env := append(append([]string{}, h.env...), "LANDLINE_URL=http://"+net.JoinHostPort(proxy.host, proxy.port))
 	out, err := runIn(t, h.bin, env, h.home, "server", "invite", "--name", "linux-box")
@@ -2572,7 +2572,7 @@ func TestInviteRunWithALandlineURLThatNamesAnotherLocalPortOfTheSwitchboardPrint
 	}
 }
 
-func TestAMalformedMachineKeyDoesNotStopMachinesInviteOrRevokeOnTheSwitchboardMachineThatHoldsTheSharedSecret(t *testing.T) {
+func TestAMalformedMachineKeyDoesNotStopMachinesInviteOrRevokeOnTheServerMachineThatHoldsTheSharedSecret(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	h.machine("linux-box")

@@ -46,7 +46,7 @@ func (h *bridgeHub) handler() http.Handler {
 		h.mu.Unlock()
 		if fail {
 			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(model.ErrorResponse{Error: "the switchboard is busy"})
+			_ = json.NewEncoder(w).Encode(model.ErrorResponse{Error: "the server is busy"})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(model.AttachResponse{ID: "a1", ProjectPeers: 2})
@@ -237,11 +237,11 @@ func TestEachBridgeCallFailsWithASessionErrorThatSaysWhatWentWrong(t *testing.T)
 		}
 	}
 	if !strings.Contains(sendErr.Error(), "not connected") {
-		t.Fatalf("the refusal lost the switchboard's text: %q", sendErr.Error())
+		t.Fatalf("the refusal lost the server's text: %q", sendErr.Error())
 	}
 }
 
-func TestAnUnreachableSwitchboardIsASessionUnreachableFailure(t *testing.T) {
+func TestAnUnreachableServerIsASessionUnreachableFailure(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL

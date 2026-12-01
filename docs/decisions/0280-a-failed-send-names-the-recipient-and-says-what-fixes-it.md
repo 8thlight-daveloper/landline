@@ -4,9 +4,10 @@ status: accepted
 approval: agent
 approver: {kind: agent, harness: claude-code, session: 9b0c0ba3-e803-4cd1-80da-ea1f5330fb5e}
 author: {kind: agent, harness: claude-code, session: 781bb773-f279-46f1-af55-190bdc277114}
-affects: [switchboard/server, mcp/server, bridge/server]
+affects: [http/server, mcp/server, bridge/server]
 builds-on: ['0050', '0070', '0080', '0250', '0260', '0270']
 partly-supersedes: ['0080', '0260', '0270']
+partly-superseded-by: ['0300']
 note: Drafted on 2026-11-25 after an agent read a recipient's failure as its own, and rewritten on 2026-11-29 for every adapter shape once 0250, 0260 and 0270 reached main. The person approved P9 and C4 as written on 2026-11-25, and said on 2026-11-29 that the agent approval of this rewrite is enough.
 ---
 

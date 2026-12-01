@@ -20,7 +20,7 @@ import (
 const (
 	reasonUnreadable  = "the signature header cannot be read"
 	reasonUnknownName = "no active machine has that name"
-	reasonStartPeriod = "it signed before the switchboard's start period ended"
+	reasonStartPeriod = "it signed before the server's start period ended"
 	reasonMismatch    = "the signature does not match its key"
 	reasonReplayed    = "the signature was already used"
 	nameNotValid      = "(not a valid machine name)"
@@ -30,7 +30,7 @@ const (
 var (
 	refusalLinePattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) refused a signed request from machine (\(not a valid machine name\)|\(no name\)|[a-z][a-z0-9-]{0,31}): (.+)$`)
 	countLinePattern   = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) (\d+) more refused signed requests in the last minute were not logged$`)
-	clockReasonPattern = regexp.MustCompile(`^its clock is (\d+) seconds (ahead of|behind) the switchboard's$`)
+	clockReasonPattern = regexp.MustCompile(`^its clock is (\d+) seconds (ahead of|behind) the server's$`)
 )
 
 type refusalLine struct {
@@ -39,7 +39,7 @@ type refusalLine struct {
 }
 
 func (h *hostRig) outText() string {
-	raw, _ := os.ReadFile(h.dataFile("switchboard.out"))
+	raw, _ := os.ReadFile(h.dataFile("server.out"))
 	return string(raw)
 }
 
@@ -89,7 +89,7 @@ func (h *hostRig) waitForOut(what string, ready func(out string) bool) string {
 			return out
 		}
 		if !time.Now().Before(deadline) {
-			h.t.Fatalf("%s did not appear in switchboard.out:\n%s", what, h.clean(out))
+			h.t.Fatalf("%s did not appear in server.out:\n%s", what, h.clean(out))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -129,7 +129,7 @@ func mustBeRefused(t *testing.T, label string, status int, body string) {
 func checkLineTime(t *testing.T, line refusalLine, before, after time.Time) {
 	t.Helper()
 	if line.at.Before(before.UTC().Truncate(time.Second)) || line.at.After(after.UTC()) {
-		t.Errorf("the line says %s, want a time from %s to %s of the switchboard's clock", line.at.Format(time.RFC3339), before.UTC().Format(time.RFC3339), after.UTC().Format(time.RFC3339))
+		t.Errorf("the line says %s, want a time from %s to %s of the server's clock", line.at.Format(time.RFC3339), before.UTC().Format(time.RFC3339), after.UTC().Format(time.RFC3339))
 	}
 }
 
@@ -234,12 +234,12 @@ func TestEachKindOfRefusedSignedRequestWritesOneLineWithTheRealReasonWhileTheCal
 		"a mismatching signature": signatureOf(mismatchHeader),
 	} {
 		if secret != "" && strings.Contains(out, secret) {
-			t.Errorf("switchboard.out holds %s", label)
+			t.Errorf("server.out holds %s", label)
 		}
 	}
 	for _, code := range h.issued {
 		if strings.Contains(out, code) || strings.Contains(out, strings.ReplaceAll(code, "-", "")) {
-			t.Errorf("switchboard.out holds an invite code")
+			t.Errorf("server.out holds an invite code")
 		}
 	}
 }
@@ -321,12 +321,12 @@ func TestANameOutsideTheMachineNameRuleIsNeverWrittenWhateverTheReason(t *testin
 			out := h.outText()
 			for _, name := range group {
 				if strings.Contains(out, name) {
-					t.Errorf("switchboard.out holds the name %q that is outside the rule", name)
+					t.Errorf("server.out holds the name %q that is outside the rule", name)
 				}
 			}
 			for _, r := range out {
 				if r != '\n' && (unicode.IsControl(r) || r == '\u2028' || r == '\u2029') {
-					t.Errorf("switchboard.out holds the control or separator character %U", r)
+					t.Errorf("server.out holds the control or separator character %U", r)
 				}
 			}
 		})

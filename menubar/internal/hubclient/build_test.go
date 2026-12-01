@@ -37,7 +37,7 @@ func buildServer(t *testing.T, status int, body string, stale *bool) (*httptest.
 	return server, &seen
 }
 
-func TestBuildReadsTheSwitchboardBuildWithTheObserverToken(t *testing.T) {
+func TestBuildReadsTheServerBuildWithTheObserverToken(t *testing.T) {
 	server, seen := buildServer(t, 200, `{"version":"0.2.0","commit":"abc","date":"2026-11-16T10:00:00Z"}`, nil)
 	build, known, err := New(server.URL, "s3cret-s3cret-s3cret").Build()
 	if err != nil || !known || build != (Build{Version: "0.2.0", Commit: "abc", Date: "2026-11-16T10:00:00Z"}) {
@@ -81,12 +81,12 @@ func TestBuildRegistersAgainOnA401(t *testing.T) {
 	}
 }
 
-func TestBuildNeedsASecretAndReportsAnUnreachableSwitchboard(t *testing.T) {
+func TestBuildNeedsASecretAndReportsAnUnreachableServer(t *testing.T) {
 	if _, _, err := New("http://127.0.0.1:1", "").Build(); err != ErrNoSecret {
 		t.Errorf("no secret: %v", err)
 	}
 	if _, _, err := New("http://127.0.0.1:1", "s3cret-s3cret-s3cret").Build(); err == nil {
-		t.Error("an unreachable switchboard is an error")
+		t.Error("an unreachable server is an error")
 	}
 }
 
@@ -101,7 +101,7 @@ func jsonNames(t reflect.Type) []string {
 
 func TestAgentHasTheFieldsOfTheRootListEntry(t *testing.T) {
 	if got, want := jsonNames(reflect.TypeOf(Agent{})), jsonNames(reflect.TypeOf(model.AgentInfo{})); !reflect.DeepEqual(got, want) {
-		t.Fatalf("the client has %v, the switchboard sends %v", got, want)
+		t.Fatalf("the client has %v, the server sends %v", got, want)
 	}
 }
 

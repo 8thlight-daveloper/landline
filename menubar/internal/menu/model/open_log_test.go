@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func switchboardSubmenu(menu Menu) []Item {
+func serverSubmenu(menu Menu) []Item {
 	for _, item := range menu.Items {
-		if item.Title == "Switchboard" {
+		if item.Title == "Server" {
 			return item.Children
 		}
 	}
@@ -15,7 +15,7 @@ func switchboardSubmenu(menu Menu) []Item {
 }
 
 func openLogItem(menu Menu) (Item, bool) {
-	for _, item := range switchboardSubmenu(menu) {
+	for _, item := range serverSubmenu(menu) {
 		if item.Title == "Open Log" {
 			return item, true
 		}
@@ -23,11 +23,11 @@ func openLogItem(menu Menu) (Item, bool) {
 	return Item{}, false
 }
 
-func TestOpenLogFollowsRotateSecretInTheSwitchboardSubmenu(t *testing.T) {
+func TestOpenLogFollowsRotateSecretInTheServerSubmenu(t *testing.T) {
 	in := local(true)
 	in.LogExists = true
 	var titles []string
-	for _, item := range switchboardSubmenu(Build(in)) {
+	for _, item := range serverSubmenu(Build(in)) {
 		titles = append(titles, item.Title)
 	}
 	rotate := -1
@@ -55,7 +55,7 @@ func TestOpenLogIsEnabledWhenTheLogExistsAndDisabledWhenItDoesNot(t *testing.T) 
 	}
 }
 
-func TestOpenLogStaysEnabledWhileAServerActionRunsAndWhileTheSwitchboardIsStopped(t *testing.T) {
+func TestOpenLogStaysEnabledWhileAServerActionRunsAndWhileTheServerIsStopped(t *testing.T) {
 	busy := local(true)
 	busy.Busy = true
 	stopped := local(false)
@@ -74,7 +74,7 @@ func TestOpenLogStaysEnabledWhileAServerActionRunsAndWhileTheSwitchboardIsStoppe
 	}
 }
 
-func TestOpenLogIsAbsentForARemoteSwitchboardWhateverTheLogHolds(t *testing.T) {
+func TestOpenLogIsAbsentForARemoteServerWhateverTheLogHolds(t *testing.T) {
 	for _, exists := range []bool{true, false} {
 		for _, reachable := range []bool{true, false} {
 			in := local(reachable)
@@ -96,12 +96,12 @@ func TestOpenLogAsksTheAppToOpenTheLogAndRunsNoCommandAndAsksNoQuestion(t *testi
 	}
 }
 
-func TestTheNoticeStaysOnTheFirstLineOfTheSwitchboardSubmenuBesideOpenLog(t *testing.T) {
+func TestTheNoticeStaysOnTheFirstLineOfTheServerSubmenuBesideOpenLog(t *testing.T) {
 	in := local(true)
 	in.LogExists = true
 	in.Notice = OpenLogFailure
-	first := switchboardSubmenu(Build(in))[0]
-	if first.Title != "Failed: could not open the switchboard log" || !first.Disabled {
+	first := serverSubmenu(Build(in))[0]
+	if first.Title != "Failed: could not open the server log" || !first.Disabled {
 		t.Fatalf("%+v", first)
 	}
 }

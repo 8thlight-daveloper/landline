@@ -134,7 +134,7 @@ func TestRegisterWithNoCredentialSaysHowToGetOne(t *testing.T) {
 	t.Parallel()
 	var r run
 	env := Env{Stdin: strings.NewReader(""), Stdout: &r.out, Stderr: &r.err, ConfigDir: t.TempDir(), Getenv: func(string) string { return "" }}
-	if code := Run([]string{"register", "--id", "alpha", "--harness", "codex"}, env); code != 1 || !strings.Contains(r.err.String(), "there is no switchboard credential") {
+	if code := Run([]string{"register", "--id", "alpha", "--harness", "codex"}, env); code != 1 || !strings.Contains(r.err.String(), "there is no server credential") {
 		t.Fatalf("%d %q", code, r.err.String())
 	}
 }
@@ -249,7 +249,7 @@ func TestACommandWhoseTokenTheHubForgotSaysToRegisterAgain(t *testing.T) {
 	t.Cleanup(hub.Close)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "session-alpha.json"), []byte(`{"url":"`+hub.URL+`","token":"gone"}`), 0o600)
-	want := "the switchboard does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
+	want := "the server does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
 	for _, args := range [][]string{{"send", "--as", "alpha", "--to", "bravo", "hi"}} {
 		r := do(t, dir, hub.URL, "", args...)
 		if r.code == 0 || !strings.Contains(r.err.String(), want) || strings.Contains(r.err.String(), "(401)") {

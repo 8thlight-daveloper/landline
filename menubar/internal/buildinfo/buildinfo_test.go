@@ -28,8 +28,8 @@ func TestLabelAndDisplayShowTheCommitOnlyWhenThereIsOne(t *testing.T) {
 		t.Error(got)
 	}
 	plain := Build{Version: "dev"}
-	if plain.Label("Switchboard") != "Switchboard dev" || plain.Display() != "dev" {
-		t.Error(plain.Label("Switchboard"), plain.Display())
+	if plain.Label("Server") != "Server dev" || plain.Display() != "dev" {
+		t.Error(plain.Label("Server"), plain.Display())
 	}
 }
 

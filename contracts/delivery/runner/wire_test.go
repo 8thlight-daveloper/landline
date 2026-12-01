@@ -4,7 +4,7 @@ import impl "github.com/8thlight-daveloper/landline/internal/delivery/runner"
 
 func newImpl(options Options) Runner {
 	return impl.New(impl.Options{
-		Switchboard: options.Switchboard,
+		Server:      options.Server,
 		Handle:      impl.Handler(options.Handle),
 		Gone:        options.Gone,
 		Backoff:     options.Backoff,

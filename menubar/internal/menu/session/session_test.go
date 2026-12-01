@@ -24,28 +24,28 @@ func (s source) Address() string                       { return s.address }
 
 func TestAnyFailureToListAgentsIsTheUnreachableState(t *testing.T) {
 	got := Observe(source{agentsErr: errors.New("boom"), known: true, build: hubclient.Build{Version: "1"}}, true)
-	if got.Reachable || len(got.Agents) != 0 || got.Switchboard.Known || !got.LandlineFound {
+	if got.Reachable || len(got.Agents) != 0 || got.Server.Known || !got.LandlineFound {
 		t.Fatalf("%+v", got)
 	}
 }
 
-func TestABuildFailureAloneKeepsTheSwitchboardReachableWithAnUnknownBuild(t *testing.T) {
+func TestABuildFailureAloneKeepsTheServerReachableWithAnUnknownBuild(t *testing.T) {
 	for name, s := range map[string]source{
 		"error":   {buildErr: errors.New("boom")},
 		"unknown": {known: false},
 	} {
 		s.agents = []hubclient.Agent{{ID: "alpha", Connected: true}}
 		got := Observe(s, false)
-		if !got.Reachable || len(got.Agents) != 1 || got.Switchboard.Known {
+		if !got.Reachable || len(got.Agents) != 1 || got.Server.Known {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
 
-func TestTheSwitchboardBuildIsCleanedBeforeItIsKept(t *testing.T) {
+func TestTheServerBuildIsCleanedBeforeItIsKept(t *testing.T) {
 	got := Observe(source{known: true, build: hubclient.Build{Version: "1\x1b[2J\nX", Commit: "ab\tcdefghij"}}, true)
-	if got.Switchboard.Build.Version != "1 [2J X" || got.Switchboard.Build.Commit != "ab cdefghij" {
-		t.Fatalf("%+v", got.Switchboard)
+	if got.Server.Build.Version != "1 [2J X" || got.Server.Build.Commit != "ab cdefghij" {
+		t.Fatalf("%+v", got.Server)
 	}
 }
 

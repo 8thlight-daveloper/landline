@@ -8,13 +8,13 @@ md_paths := "docs contracts AGENTS.md README.md"
 default:
     @just --list
 
-# Build landline, landline-switchboard, and landline-mcp into ./bin, and landline-menubar on macOS.
+# Build landline, landline-server, and landline-mcp into ./bin, and landline-menubar on macOS.
 build: (binaries "bin")
 
 # Build and install the binaries into ~/.local/bin, or into prefix/bin when one is given. On macOS it also installs
 # Landline Menubar.app into ~/Applications (see install-app).
 install prefix="~/.local": (binaries prefix + "/bin")
-    @echo "installed landline, landline-switchboard, and landline-mcp in {{ prefix }}/bin"
+    @echo "installed landline, landline-server, and landline-mcp in {{ prefix }}/bin"
     @if [ "$(uname -s)" = Darwin ]; then echo "installed landline-menubar in {{ prefix }}/bin"; just install-app; fi
 
 # macOS only: build a stamped landline-menubar into Landline Menubar.app, ad hoc sign it, and install it into folder
@@ -77,7 +77,7 @@ binaries folder:
       if [ -n "$commit" ]; then flags="$flags -X main.commit=$commit"; fi; \
       if [ -n "$date" ]; then flags="$flags -X main.date=$date"; fi; \
       out="$(cd {{ folder }} && pwd)"; unset GOROOT; export CGO_ENABLED=0; \
-      go build -trimpath -ldflags "$flags" -o "$out/landline-switchboard" ./cmd/landline-switchboard; \
+      go build -trimpath -ldflags "$flags" -o "$out/landline-server" ./cmd/landline-server; \
       go build -trimpath -ldflags "$flags" -o "$out/landline-mcp" ./cmd/landline-mcp; \
       (cd tui && go build -trimpath -ldflags "$flags" -o "$out/landline" .); \
       if [ "$(uname -s)" = Darwin ]; then (cd menubar && CGO_ENABLED=1 CC="${CC:-/usr/bin/clang}" go build -trimpath -ldflags "$flags" -o "$out/landline-menubar" .); fi

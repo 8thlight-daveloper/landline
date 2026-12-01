@@ -31,13 +31,13 @@ hang the run.
 
 ## Time and ports in acceptance
 
-A scenario builds the three binaries and drives them, so it cannot move a clock. The switchboard takes `--keepalive`,
-`--delivery-timeout`, and `--grace` as Go durations. A scenario starts the switchboard with values of a few hundred
-milliseconds and waits for the real interval to pass. The switchboard's own tests move the injected clock `Config.Now`
+A scenario builds the three binaries and drives them, so it cannot move a clock. The server takes `--keepalive`,
+`--delivery-timeout`, and `--grace` as Go durations. A scenario starts the server with values of a few hundred
+milliseconds and waits for the real interval to pass. The server's own tests move the injected clock `Config.Now`
 instead.
 
-A scenario starts every switchboard on `--addr 127.0.0.1:0` or a free port it picked. The one check of the default
-address sets `LANDLINE_PORT` to a free port, so it runs while a person's own switchboard holds 8787.
+A scenario starts every server on `--addr 127.0.0.1:0` or a free port it picked. The one check of the default address
+sets `LANDLINE_PORT` to a free port, so it runs while a person's own server holds 8787.
 
 ## Processes a test starts
 

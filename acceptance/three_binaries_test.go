@@ -189,13 +189,13 @@ func TestSetupWarnsAboutANixStorePathOnlyWhenLandlineMCPIsThere(t *testing.T) {
 	}
 }
 
-func TestServerUpRestartAndInstallExitOneNamingTheSwitchboardAndJustInstallWhenItIsMissing(t *testing.T) {
+func TestServerUpRestartAndInstallExitOneNamingTheServerAndJustInstallWhenItIsMissing(t *testing.T) {
 	t.Parallel()
 	bin, env, home := lonelyLandline(t)
 	addr := freeAddr(t)
 	for _, args := range [][]string{{"server", "up", "--addr", addr}, {"server", "restart", "--addr", addr}, {"server", "install"}} {
 		result := runBin(t, bin, env, args...)
-		if result.code != 1 || !strings.Contains(result.stderr, switchboardName) || !strings.Contains(result.stderr, justInstall) {
+		if result.code != 1 || !strings.Contains(result.stderr, serverName) || !strings.Contains(result.stderr, justInstall) {
 			t.Errorf("%v: %+v", args, result)
 		}
 	}
@@ -204,19 +204,19 @@ func TestServerUpRestartAndInstallExitOneNamingTheSwitchboardAndJustInstallWhenI
 		t.Error("a listener is open")
 	}
 	for _, unit := range []string{
-		filepath.Join(home, "Library", "LaunchAgents", "dev.landline.switchboard.plist"),
-		filepath.Join(home, ".config", "systemd", "user", "landline-switchboard.service"),
+		filepath.Join(home, "Library", "LaunchAgents", "dev.landline.server.plist"),
+		filepath.Join(home, ".config", "systemd", "user", "landline-server.service"),
 	} {
 		if _, err := os.Stat(unit); err == nil {
-			t.Errorf("%s was written for a switchboard that is not there", unit)
+			t.Errorf("%s was written for a server that is not there", unit)
 		}
 	}
 }
 
-func TestServerUpFindsTheSwitchboardOnThePathWhenItIsNotNextToLandline(t *testing.T) {
+func TestServerUpFindsTheServerOnThePathWhenItIsNotNextToLandline(t *testing.T) {
 	t.Parallel()
 	bin, env, home := lonelyLandline(t)
-	elsewhere := copyBinary(t, switchboardOf(build(t)), t.TempDir())
+	elsewhere := copyBinary(t, serverOf(build(t)), t.TempDir())
 	env = withEnv(env, pathWith(filepath.Dir(elsewhere), "/usr/bin", "/bin"))
 	t.Cleanup(func() { runIn(t, bin, env, home, "server", "down") })
 	addr := freeAddr(t)
@@ -224,54 +224,54 @@ func TestServerUpFindsTheSwitchboardOnThePathWhenItIsNotNextToLandline(t *testin
 	if err != nil || !strings.Contains(out, "is running") {
 		t.Fatalf("up: %v %s", err, out)
 	}
-	pid, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "switchboard.pid"))
+	pid, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.pid"))
 	if ps, _ := exec.Command("ps", "-o", "command=", "-p", strings.TrimSpace(string(pid))).Output(); !strings.Contains(string(ps), elsewhere) {
 		t.Fatalf("the running process is %q, want the one at %s", ps, elsewhere)
 	}
 }
 
-func TestServerInstallRefusesASwitchboardInTheNixStoreAndNotALandlineThatIsThere(t *testing.T) {
+func TestServerInstallRefusesAServerInTheNixStoreAndNotALandlineThatIsThere(t *testing.T) {
 	t.Parallel()
 	root := build(t)
 	store := filepath.Join(t.TempDir(), "nix", "store", "abc123-landline", "bin")
 
 	landlineInStore := copyBinary(t, root, store)
-	outside := copyBinary(t, switchboardOf(root), t.TempDir())
+	outside := copyBinary(t, serverOf(root), t.TempDir())
 	home := t.TempDir()
 	env := withEnv(isolatedEnv(home), pathWith(filepath.Dir(outside)))
 	if out, err := runIn(t, landlineInStore, env, home, "server", "install"); err != nil {
-		t.Fatalf("landline in the store, switchboard outside: %v %s", err, out)
+		t.Fatalf("landline in the store, server outside: %v %s", err, out)
 	}
 
-	switchboardInStore := copyBinary(t, switchboardOf(root), filepath.Join(t.TempDir(), "nix", "store", "def456-landline", "bin"))
+	serverInStore := copyBinary(t, serverOf(root), filepath.Join(t.TempDir(), "nix", "store", "def456-landline", "bin"))
 	bin := copyBinary(t, root, t.TempDir())
 	home = t.TempDir()
-	env = withEnv(isolatedEnv(home), pathWith(filepath.Dir(switchboardInStore)))
+	env = withEnv(isolatedEnv(home), pathWith(filepath.Dir(serverInStore)))
 	result := runBin(t, bin, env, "server", "install")
 	if result.code != 1 || !strings.Contains(result.stderr, "Nix store") {
-		t.Fatalf("switchboard in the store: %+v", result)
+		t.Fatalf("server in the store: %+v", result)
 	}
 }
 
-func TestServerDownAndStatusIgnoreAPidInTheSwitchboardPidFileThatIsNotTheSwitchboard(t *testing.T) {
+func TestServerDownAndStatusIgnoreAPidInTheServerPidFileThatIsNotTheServer(t *testing.T) {
 	t.Parallel()
 	h := newBackgroundHub(t)
 	data := filepath.Join(h.home, ".local", "share", "landline")
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sleeper, _ := startIdleProcess(t, filepath.Join(t.TempDir(), "not-the-switchboard"))
-	if err := os.WriteFile(filepath.Join(data, "switchboard.pid"), []byte(fmt.Sprint(sleeper.Process.Pid)), 0o600); err != nil {
+	sleeper, _ := startIdleProcess(t, filepath.Join(t.TempDir(), "not-the-server"))
+	if err := os.WriteFile(filepath.Join(data, "server.pid"), []byte(fmt.Sprint(sleeper.Process.Pid)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if status, _ := h.run("server", "status"); !saysNoSwitchboardRuns(status) {
+	if status, _ := h.run("server", "status"); !saysNoServerRuns(status) {
 		t.Fatalf("status: %s", status)
 	}
 	if out, err := h.run("server", "down"); err != nil {
 		t.Fatalf("down: %v %s", err, out)
 	}
 	if err := sleeper.Process.Signal(syscall.Signal(0)); err != nil {
-		t.Fatalf("server down stopped a process that is not the switchboard: %v", err)
+		t.Fatalf("server down stopped a process that is not the server: %v", err)
 	}
 }
 

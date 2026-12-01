@@ -138,7 +138,7 @@ func TestTheShapeStaysAndTheHandleIsCutAtEveryNarrowWidth(t *testing.T) {
 func TestTheLegendIsTheLastBodyLineAboveTheStatusAndBelowTheSpacer(t *testing.T) {
 	lines := viewAt(sample, 100, 100)
 	n := len(lines)
-	if lines[n-4] != "" || lines[n-3] != legendText || !strings.Contains(lines[n-2], "switchboard http://hub:1") || lines[n-1] != "q quit  r refresh" {
+	if lines[n-4] != "" || lines[n-3] != legendText || !strings.Contains(lines[n-2], "server http://hub:1") || lines[n-1] != "q quit  r refresh" {
 		t.Errorf("the footer is %q", lines[n-4:])
 	}
 }
@@ -172,7 +172,7 @@ func TestTheLegendShowsOnlyWhenTheTableShowsRows(t *testing.T) {
 
 func TestAShortWindowDropsTheLegendThenTheSpacerThenTheKeyLineAndKeepsTheStatusLongest(t *testing.T) {
 	one := []hubclient.Agent{{ID: "alpha", Harness: "claude", Host: "mac", Connected: true}}
-	status := "switchboard http://hub:1"
+	status := "server http://hub:1"
 	cases := map[int]struct {
 		lines  int
 		legend bool
@@ -219,7 +219,7 @@ func TestTheLegendIsNotARowAndTheMoreCountDoesNotCountIt(t *testing.T) {
 	if lines[3] != "+28 more" {
 		t.Errorf("line 3 is %q, want +28 more, which counts the 30 agents less the 2 shown and not the legend", lines[3])
 	}
-	if lines[4] != "" || lines[5] != legendText || !strings.Contains(lines[6], "switchboard http://hub:1") || lines[7] != "q quit  r refresh" {
+	if lines[4] != "" || lines[5] != legendText || !strings.Contains(lines[6], "server http://hub:1") || lines[7] != "q quit  r refresh" {
 		t.Errorf("the footer is %q, want the blank spacer, the legend, the status, and the keys", lines[4:])
 	}
 }

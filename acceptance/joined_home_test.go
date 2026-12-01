@@ -26,7 +26,7 @@ func joinedHome(t *testing.T) (*configuredHome, string) {
 	return c, config
 }
 
-func TestUpRestartAndRotateSecretRefuseAndChangeNothingInAHomeThatJoinedASwitchboard(t *testing.T) {
+func TestUpRestartAndRotateSecretRefuseAndChangeNothingInAHomeThatJoinedAServer(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"server", "up"}, {"server", "restart"}, {"server", "rotate-secret"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -45,9 +45,9 @@ func TestUpRestartAndRotateSecretRefuseAndChangeNothingInAHomeThatJoinedASwitchb
 			if got := c.configText(); got != config {
 				t.Errorf("%v changed config.toml:\n%s", args, scrub(got))
 			}
-			for _, name := range []string{"switchboard.lock", "switchboard.pid"} {
+			for _, name := range []string{"server.lock", "server.pid"} {
 				if exists(c.dataFile(name)) {
-					t.Errorf("%v made %s, so a switchboard was started", args, name)
+					t.Errorf("%v made %s, so a server was started", args, name)
 				}
 			}
 		})
@@ -74,9 +74,9 @@ func TestUpPrintsTheHostNoticeOnOneLineWhenTheLabelHoldsALineFeed(t *testing.T) 
 					t.Errorf("server %s: the label began a line: %q", command, result.stdout)
 				}
 			}
-			for _, line := range strings.Split(c.switchboardOut(), "\n") {
+			for _, line := range strings.Split(c.serverOut(), "\n") {
 				if strings.HasPrefix(line, "bravo is now trusted") {
-					t.Errorf("server %s: the label began a line of switchboard.out: %q", command, c.switchboardOut())
+					t.Errorf("server %s: the label began a line of server.out: %q", command, c.serverOut())
 				}
 			}
 		})
@@ -135,7 +135,7 @@ func TestSetupRemoveKeepsAReferencesFileOrLinkThatIsThePersonsAndSaysSo(t *testi
 	}
 }
 
-func TestServerInstallRefusesAndWritesNothingInAHomeThatJoinedASwitchboard(t *testing.T) {
+func TestServerInstallRefusesAndWritesNothingInAHomeThatJoinedAServer(t *testing.T) {
 	t.Parallel()
 	c, config := joinedHome(t)
 	result := c.landline("server", "install")
@@ -146,8 +146,8 @@ func TestServerInstallRefusesAndWritesNothingInAHomeThatJoinedASwitchboard(t *te
 		t.Errorf("server install changed config.toml:\n%s", scrub(got))
 	}
 	for _, path := range []string{
-		c.path("Library/LaunchAgents/dev.landline.switchboard.plist"),
-		c.path(".config/systemd/user/landline-switchboard.service"),
+		c.path("Library/LaunchAgents/dev.landline.server.plist"),
+		c.path(".config/systemd/user/landline-server.service"),
 	} {
 		if exists(path) {
 			t.Errorf("server install wrote %s", path)
@@ -160,19 +160,19 @@ func TestServerInstallRefusesAndWritesNothingInAHomeThatJoinedASwitchboard(t *te
 	}
 }
 
-func TestTheSwitchboardRunDirectlyInAHomeThatJoinedASwitchboardExitsOneAndMakesNothing(t *testing.T) {
+func TestTheServerRunDirectlyInAHomeThatJoinedAServerExitsOneAndMakesNothing(t *testing.T) {
 	t.Parallel()
 	c, config := joinedHome(t)
-	result := c.switchboardExit()
+	result := c.serverExit()
 	if result.code != 1 || !strings.Contains(result.stderr, "machine.key") {
 		t.Errorf("%d %q, want 1 and a message that names machine.key", result.code, result.stderr)
 	}
-	for _, name := range []string{"switchboard.lock", "machines.json", "log.jsonl"} {
+	for _, name := range []string{"server.lock", "machines.json", "log.jsonl"} {
 		if exists(c.dataFile(name)) {
 			t.Errorf("the refused start made %s", c.dataFile(name))
 		}
 	}
 	if got := c.configText(); got != config {
-		t.Errorf("the switchboard changed config.toml:\n%s", scrub(got))
+		t.Errorf("the server changed config.toml:\n%s", scrub(got))
 	}
 }

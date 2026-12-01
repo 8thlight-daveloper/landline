@@ -34,7 +34,7 @@ const usage = `usage: landline-menubar [--interval D]
 landline-menubar shows the Landline agents in the macOS menu bar.
   menu --text   print the menu as text and exit
   version       print the version
-  --interval D  how often to poll the switchboard, at least 500ms (default 5s)`
+  --interval D  how often to poll the server, at least 500ms (default 5s)`
 
 func init() { runtime.LockOSThread() }
 

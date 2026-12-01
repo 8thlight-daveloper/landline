@@ -31,7 +31,7 @@ func TestMenubarVersionPrintsOneLineWithItsOwnNameAndNoBanner(t *testing.T) {
 	}
 }
 
-func TestMenubarVersionNeedsNoSwitchboardNoSecretAndNoConfigFile(t *testing.T) {
+func TestMenubarVersionNeedsNoServerNoSecretAndNoConfigFile(t *testing.T) {
 	t.Parallel()
 	rig := newMenubarRig(t, flagsFor(menubarVersion, stampCommit, stampDate), "", landlineMissing)
 	result := rig.run(t, "version")
@@ -101,50 +101,50 @@ func TestMenubarIntervalHasAFloorOfFiveHundredMillisecondsAndMustBeADuration(t *
 	}
 }
 
-func TestMenuTextWithNoSwitchboardListeningIsAStateAndNotAnError(t *testing.T) {
+func TestMenuTextWithNoServerListeningIsAStateAndNotAnError(t *testing.T) {
 	t.Parallel()
 	address := deadAddress(t)
 	rig := newMenubarRig(t, defaultFlags(t), address, landlineNextToBinary)
 	result := rig.run(t, "menu", "--text")
-	want := expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(address, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack dimmed", unreachableHead(), localServer(address, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 	if result.code != 0 || result.stderr != "" || result.stdout != want {
 		t.Fatalf("%+v\nwant:\n%s", result, want)
 	}
 }
 
-func TestMenuTextAgainstARealSwitchboardWithNoAgentsShowsTheMarkWithNoCountAndTheBuildsOfBothSides(t *testing.T) {
+func TestMenuTextAgainstARealServerWithNoAgentsShowsTheMarkWithNoCountAndTheBuildsOfBothSides(t *testing.T) {
 	t.Parallel()
 	flags := flagsFor(menubarVersion, stampCommit, stampDate)
 	w := startHub(t, buildStamped(t, menubarVersion, stampCommit, stampDate), t.TempDir(), "")
 	rig := newMenubarRig(t, flags, w.url, landlineNextToBinary)
-	want := expectedMenu("jack", nil, localSwitchboard(w.url, true, switchboardBuildLine(menubarVersion, stampCommit)), menubarBuildLine(menubarVersion, stampCommit))
+	want := expectedMenu("jack", nil, localServer(w.url, true, serverBuildLine(menubarVersion, stampCommit)), menubarBuildLine(menubarVersion, stampCommit))
 	if got := rig.menu(t); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestMenuTextShowsTheVersionOnlyBuildsOfAReleaseAndDevForAnUnstampedSwitchboardAndApp(t *testing.T) {
+func TestMenuTextShowsTheVersionOnlyBuildsOfAReleaseAndDevForAnUnstampedServerAndApp(t *testing.T) {
 	t.Parallel()
 	released := startHub(t, build(t), t.TempDir(), "")
 	rig := newMenubarRig(t, defaultFlags(t), released.url, landlineNextToBinary)
-	want := expectedMenu("jack", nil, localSwitchboard(released.url, true, switchboardBuildLine(releaseVersion(t), "")), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack", nil, localServer(released.url, true, serverBuildLine(releaseVersion(t), "")), menubarBuildLine(releaseVersion(t), ""))
 	if got := rig.menu(t); got != want {
 		t.Errorf("a release with no commit:\n%s\nwant:\n%s", got, want)
 	}
 	plain := startHub(t, buildAllWith(t, ""), t.TempDir(), "")
 	rig = newMenubarRig(t, "", plain.url, landlineNextToBinary)
-	want = expectedMenu("jack", nil, localSwitchboard(plain.url, true, "Switchboard dev"), "Menubar dev")
+	want = expectedMenu("jack", nil, localServer(plain.url, true, "Server dev"), "Menubar dev")
 	if got := rig.menu(t); got != want {
 		t.Errorf("an unstamped build:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestMenuTextSaysTheSwitchboardDiffersFromTheAppWhenTheCommitsDifferAndOnlyThen(t *testing.T) {
+func TestMenuTextSaysTheServerDiffersFromTheAppWhenTheCommitsDifferAndOnlyThen(t *testing.T) {
 	t.Parallel()
 	otherCommit := strings.Repeat("f", 40)
 	w := startHub(t, buildStamped(t, menubarVersion, stampCommit, stampDate), t.TempDir(), "")
 	rig := newMenubarRig(t, flagsFor(menubarVersion, otherCommit, stampDate), w.url, landlineNextToBinary)
-	want := expectedMenu("jack", nil, localSwitchboard(w.url, true, switchboardBuildLine(menubarVersion, stampCommit)+" (differs from this app)"), menubarBuildLine(menubarVersion, otherCommit))
+	want := expectedMenu("jack", nil, localServer(w.url, true, serverBuildLine(menubarVersion, stampCommit)+" (differs from this app)"), menubarBuildLine(menubarVersion, otherCommit))
 	if got := rig.menu(t); got != want {
 		t.Errorf("different commits:\n%s\nwant:\n%s", got, want)
 	}
@@ -154,7 +154,7 @@ func TestMenuTextSaysTheSwitchboardDiffersFromTheAppWhenTheCommitsDifferAndOnlyT
 	}
 }
 
-func TestMenuTextAgainstAFakeSwitchboardShowsDirtyCommitsDevAnd404AsUnknown(t *testing.T) {
+func TestMenuTextAgainstAFakeServerShowsDirtyCommitsDevAnd404AsUnknown(t *testing.T) {
 	t.Parallel()
 	flags := flagsFor(menubarVersion, stampCommit, stampDate)
 	cases := map[string]struct {
@@ -162,46 +162,46 @@ func TestMenuTextAgainstAFakeSwitchboardShowsDirtyCommitsDevAnd404AsUnknown(t *t
 		body   any
 		want   string
 	}{
-		"a dirty switchboard":       {200, fakeBuild(menubarVersion, stampCommit+routeDirtyTag, ""), "Switchboard 0.2.0 (a1b2c3d-dirty) (differs from this app)"},
-		"the same commit":           {200, fakeBuild(menubarVersion, stampCommit, stampDate), "Switchboard 0.2.0 (a1b2c3d)"},
-		"another version":           {200, fakeBuild("0.3.0", stampCommit, stampDate), "Switchboard 0.3.0 (a1b2c3d)"},
-		"a switchboard from before": {404, map[string]string{"error": "not found"}, "Switchboard (build unknown)"},
+		"a dirty server":       {200, fakeBuild(menubarVersion, stampCommit+routeDirtyTag, ""), "Server 0.2.0 (a1b2c3d-dirty) (differs from this app)"},
+		"the same commit":      {200, fakeBuild(menubarVersion, stampCommit, stampDate), "Server 0.2.0 (a1b2c3d)"},
+		"another version":      {200, fakeBuild("0.3.0", stampCommit, stampDate), "Server 0.3.0 (a1b2c3d)"},
+		"a server from before": {404, map[string]string{"error": "not found"}, "Server (build unknown)"},
 	}
 	for name, c := range cases {
-		fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, c.status, c.body)
+		fake := newFakeServer(t, "127.0.0.1", []any{}, c.status, c.body)
 		rig := newMenubarRig(t, flags, fake.url, landlineNextToBinary)
 		got := rig.menu(t)
 		if !strings.Contains(got, "\n  "+c.want+disabledMark+"\n") {
-			t.Errorf("%s: the Switchboard submenu lacks %q:\n%s", name, c.want, got)
+			t.Errorf("%s: the Server submenu lacks %q:\n%s", name, c.want, got)
 		}
 		if !strings.HasPrefix(got, "icon: jack\n") || !strings.Contains(got, "\n  Running at "+fake.url+disabledMark+"\n") {
-			t.Errorf("%s: an unknown or odd build must still show a reachable switchboard:\n%s", name, got)
+			t.Errorf("%s: an unknown or odd build must still show a reachable server:\n%s", name, got)
 		}
 	}
 }
 
 func TestMenuTextTreatsAnAnswerOfNoBuildAsUnknownAndKeepsTheRestOfTheMenuExactly(t *testing.T) {
 	t.Parallel()
-	fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, http.StatusNotFound, map[string]string{"error": "not found"})
+	fake := newFakeServer(t, "127.0.0.1", []any{}, http.StatusNotFound, map[string]string{"error": "not found"})
 	rig := newMenubarRig(t, flagsFor(menubarVersion, stampCommit, stampDate), fake.url, landlineNextToBinary)
-	want := expectedMenu("jack", nil, localSwitchboard(fake.url, true, "Switchboard (build unknown)"), menubarBuildLine(menubarVersion, stampCommit))
+	want := expectedMenu("jack", nil, localServer(fake.url, true, "Server (build unknown)"), menubarBuildLine(menubarVersion, stampCommit))
 	if got := rig.menu(t); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestMenuTextSanitizesBuildTextFromAHostileSwitchboardAndCutsTheCommitAfterCleaning(t *testing.T) {
+func TestMenuTextSanitizesBuildTextFromAHostileServerAndCutsTheCommitAfterCleaning(t *testing.T) {
 	t.Parallel()
 	version := "0.2.0\x1b[2J\nFAKE"
 	commit := "a1\u2028b\x1b3d4e5f60718293a4b5c6d7e8f9012345678-dirty"
-	fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, 200, fakeBuild(version, commit, "2026\n-11\x1b[2J"))
+	fake := newFakeServer(t, "127.0.0.1", []any{}, 200, fakeBuild(version, commit, "2026\n-11\x1b[2J"))
 	rig := newMenubarRig(t, flagsFor(menubarVersion, stampCommit, stampDate), fake.url, landlineNextToBinary)
 	got := rig.menu(t)
 	short := string([]rune(cleaned(commit))[:7]) + routeDirtyTag
 	if short != "a1 b 3d-dirty" {
 		t.Fatalf("the fixture is wrong: %q", short)
 	}
-	want := expectedMenu("jack", nil, localSwitchboard(fake.url, true, "Switchboard "+cleaned(version)+" ("+short+") (differs from this app)"), menubarBuildLine(menubarVersion, stampCommit))
+	want := expectedMenu("jack", nil, localServer(fake.url, true, "Server "+cleaned(version)+" ("+short+") (differs from this app)"), menubarBuildLine(menubarVersion, stampCommit))
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -226,7 +226,7 @@ func fixedAgents() []map[string]any {
 
 func TestMenuTextListsAgentRowsInTheScreensOrderWithTheirFieldsAndNoFolderOrBranchOnTheRow(t *testing.T) {
 	t.Parallel()
-	fake := newFakeSwitchboard(t, "127.0.0.1", fixedAgents(), 200, fakeBuild(menubarVersion, stampCommit, stampDate))
+	fake := newFakeServer(t, "127.0.0.1", fixedAgents(), 200, fakeBuild(menubarVersion, stampCommit, stampDate))
 	rig := newMenubarRig(t, flagsFor(menubarVersion, stampCommit, stampDate), fake.url, landlineNextToBinary)
 	var head []string
 	head = append(head, agentRow("amy-docs alpha", liveMarker, "ID: alpha", "Project: amy-docs", "Task: menu bar app for ADR 0140", "Harness: claude-code", "Host: mac", "Folder: /work/docs", "Branch: main")...)
@@ -235,7 +235,7 @@ func TestMenuTextListsAgentRowsInTheScreensOrderWithTheirFieldsAndNoFolderOrBran
 	head = append(head, agentRow("tango", liveMarker, "ID: tango", "Harness: codex", "Host: mac-2")...)
 	head = append(head, agentRow("yankee echo", "disconnected", "ID: echo", "Project: yankee", "Harness: claude-code", "Host: mac")...)
 	head = append(head, agentRow("delta", "disconnected", "ID: delta", "Harness: claude-code", "Host: mac")...)
-	want := expectedMenu("jack 4", head, localSwitchboard(fake.url, true, switchboardBuildLine(menubarVersion, stampCommit)), menubarBuildLine(menubarVersion, stampCommit))
+	want := expectedMenu("jack 4", head, localServer(fake.url, true, serverBuildLine(menubarVersion, stampCommit)), menubarBuildLine(menubarVersion, stampCommit))
 	got := rig.menu(t)
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -250,11 +250,11 @@ func TestMenuTextListsAgentRowsInTheScreensOrderWithTheirFieldsAndNoFolderOrBran
 func TestMenuTextCountsOnlyConnectedAgentsAndShowsNoCountWhenNoneIsConnected(t *testing.T) {
 	t.Parallel()
 	flags := defaultFlags(t)
-	none := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{fakeAgent("echo", false, nil), fakeAgent("delta", false, nil)}, 200, fakeBuild(menubarVersion, "", ""))
+	none := newFakeServer(t, "127.0.0.1", []map[string]any{fakeAgent("echo", false, nil), fakeAgent("delta", false, nil)}, 200, fakeBuild(menubarVersion, "", ""))
 	if got := newMenubarRig(t, flags, none.url, landlineNextToBinary).menu(t); !strings.HasPrefix(got, "icon: jack\n") {
 		t.Errorf("no agent is connected but the icon is %q", menuLines(got)[0])
 	}
-	one := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{fakeAgent("echo", false, nil), fakeAgent("delta", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
+	one := newFakeServer(t, "127.0.0.1", []map[string]any{fakeAgent("echo", false, nil), fakeAgent("delta", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
 	if got := newMenubarRig(t, flags, one.url, landlineNextToBinary).menu(t); !strings.HasPrefix(got, "icon: jack 1\n") {
 		t.Errorf("one agent is connected but the icon is %q", menuLines(got)[0])
 	}
@@ -262,7 +262,7 @@ func TestMenuTextCountsOnlyConnectedAgentsAndShowsNoCountWhenNoneIsConnected(t *
 	for i := 0; i < 12; i++ {
 		many = append(many, fakeAgent("agent-"+string(rune('a'+i)), true, nil))
 	}
-	big := newFakeSwitchboard(t, "127.0.0.1", many, 200, fakeBuild(menubarVersion, "", ""))
+	big := newFakeServer(t, "127.0.0.1", many, 200, fakeBuild(menubarVersion, "", ""))
 	if got := newMenubarRig(t, flags, big.url, landlineNextToBinary).menu(t); !strings.HasPrefix(got, "icon: jack 12\n") {
 		t.Errorf("twelve agents are connected but the icon is %q", menuLines(got)[0])
 	}
@@ -276,13 +276,13 @@ func TestMenuTextSanitizesEveryFieldOfAHostileAgentTheWayTheScreenDoes(t *testin
 		"folder": hostile("folder"), "branch": hostile("branch"), "project": hostile("project"), "task": hostile("task"), "landline_version": hostile("version"),
 	}
 	agent := fakeAgent(hostile("id"), true, fields)
-	fake := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{agent}, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", []map[string]any{agent}, 200, fakeBuild(menubarVersion, "", ""))
 	rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
 	row := agentRow(cleaned(hostile("project"))+" "+cleaned(hostile("id")), liveMarker,
 		"ID: "+cleaned(hostile("id")), "Project: "+cleaned(hostile("project")), "Task: "+cleaned(hostile("task")), "Harness: "+cleaned(hostile("harness")), "Host: "+cleaned(hostile("host")),
 		"Model: "+cleaned(hostile("model")), "Effort: "+cleaned(hostile("effort")), "Folder: "+cleaned(hostile("folder")),
 		"Branch: "+cleaned(hostile("branch")), "Landline version: "+cleaned(hostile("version")))
-	want := expectedMenu("jack 1", row, localSwitchboard(fake.url, true, switchboardBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack 1", row, localServer(fake.url, true, serverBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
 	got := rig.menu(t)
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
@@ -296,11 +296,11 @@ func TestMenuTextKeepsEveryAgentOnItsOwnLinesWhateverTheLengthOfItsValues(t *tes
 	t.Parallel()
 	long := strings.Repeat("x", 5000)
 	agents := []map[string]any{fakeAgent("alpha", true, map[string]any{"project": long, "task": long, "folder": "/" + long, "model": long, "branch": long})}
-	fake := newFakeSwitchboard(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
 	rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
 	got := rig.menu(t)
 	shape := agentRow("x", liveMarker, "ID: alpha", "Project: x", "Task: x", "Harness: claude-code", "Host: mac", "Model: x", "Folder: x", "Branch: x")
-	want := expectedMenu("jack 1", shape, localSwitchboard(fake.url, true, switchboardBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack 1", shape, localServer(fake.url, true, serverBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
 	if len(menuLines(got)) != len(menuLines(want)) {
 		t.Fatalf("a long value changed the number of lines: %d, want %d", len(menuLines(got)), len(menuLines(want)))
 	}
@@ -311,7 +311,7 @@ func TestMenuTextKeepsEveryAgentOnItsOwnLinesWhateverTheLengthOfItsValues(t *tes
 
 func TestMenuTextRegistersAnObserverOfKindMenubarAndPollsWithItsTokenAndNeverTheSecret(t *testing.T) {
 	t.Parallel()
-	fake := newFakeSwitchboard(t, "127.0.0.1", fixedAgents(), 200, fakeBuild(menubarVersion, stampCommit, stampDate))
+	fake := newFakeServer(t, "127.0.0.1", fixedAgents(), 200, fakeBuild(menubarVersion, stampCommit, stampDate))
 	rig := newMenubarRig(t, flagsFor(menubarVersion, stampCommit, stampDate), fake.url, landlineNextToBinary)
 	result := rig.run(t, "menu", "--text")
 	if result.code != 0 {
@@ -348,7 +348,7 @@ func TestMenuTextRegistersAnObserverOfKindMenubarAndPollsWithItsTokenAndNeverThe
 
 func TestMenuTextRegistersAgainOnA401AndShowsTheListFromTheNewToken(t *testing.T) {
 	t.Parallel()
-	fake := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
 	fake.staleFirst = true
 	rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
 	got := rig.menu(t)
@@ -417,26 +417,26 @@ func TestMenuTextReadsTheConfigFileWhenTheEnvironmentHasNoAddressAndNoSecretAndT
 }
 
 func unreachableMenu(t *testing.T, url string) string {
-	return expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(url, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+	return expectedMenu("jack dimmed", unreachableHead(), localServer(url, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 }
 
 func TestMenuTextTreatsEveryFailureToGetTheAgentListAsTheUnreachableState(t *testing.T) {
 	t.Parallel()
 	type failure struct {
-		prepare func(f *fakeSwitchboard)
+		prepare func(f *fakeServer)
 		secret  string
 	}
 	cases := map[string]failure{
-		"a 401 even after registering again": {func(f *fakeSwitchboard) { f.rejectAll = true }, secret},
-		"a 500 on the list":                  {func(f *fakeSwitchboard) { f.agentsCode = 500 }, secret},
-		"a 503 on the list":                  {func(f *fakeSwitchboard) { f.agentsCode = 503 }, secret},
-		"malformed JSON":                     {func(f *fakeSwitchboard) { f.agentsRaw = "{not json" }, secret},
-		"JSON of the wrong shape":            {func(f *fakeSwitchboard) { f.agentsRaw = `{"agents": 7}` }, secret},
-		"an empty body":                      {func(f *fakeSwitchboard) { f.agentsRaw = " " }, secret},
-		"a wrong secret":                     {func(f *fakeSwitchboard) {}, "wrong-secret-0123456789"},
+		"a 401 even after registering again": {func(f *fakeServer) { f.rejectAll = true }, secret},
+		"a 500 on the list":                  {func(f *fakeServer) { f.agentsCode = 500 }, secret},
+		"a 503 on the list":                  {func(f *fakeServer) { f.agentsCode = 503 }, secret},
+		"malformed JSON":                     {func(f *fakeServer) { f.agentsRaw = "{not json" }, secret},
+		"JSON of the wrong shape":            {func(f *fakeServer) { f.agentsRaw = `{"agents": 7}` }, secret},
+		"an empty body":                      {func(f *fakeServer) { f.agentsRaw = " " }, secret},
+		"a wrong secret":                     {func(f *fakeServer) {}, "wrong-secret-0123456789"},
 	}
 	for name, c := range cases {
-		fake := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
+		fake := newFakeServer(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
 		c.prepare(fake)
 		rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
 		rig.env = withEnv(rig.env, "LANDLINE_SECRET="+c.secret)
@@ -453,15 +453,15 @@ func TestMenuTextTreatsEveryFailureToGetTheAgentListAsTheUnreachableState(t *tes
 	}
 }
 
-const noCredentialLine = "No switchboard credential"
+const noCredentialLine = "No server credential"
 
 func TestMenuTextWithNoSecretAndNoKeyShowsTheShortNoCredentialStateLine(t *testing.T) {
 	t.Parallel()
-	fake := newFakeSwitchboard(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", []map[string]any{fakeAgent("alpha", true, nil)}, 200, fakeBuild(menubarVersion, "", ""))
 	rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
 	rig.env = withEnv(rig.env, "LANDLINE_SECRET=")
 	result := rig.run(t, "menu", "--text")
-	want := expectedMenu("jack dimmed", []string{noCredentialLine + disabledMark}, localSwitchboard(fake.url, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack dimmed", []string{noCredentialLine + disabledMark}, localServer(fake.url, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 	if result.code != 0 || result.stderr != "" || result.stdout != want {
 		t.Errorf("%+v\nwant:\n%s", result, want)
 	}
@@ -486,10 +486,10 @@ func TestMenuTextTreatsAFailureOfTheBuildRouteAloneAsAnUnknownBuildAndChangesNot
 	head = append(head, agentRow("alpha", liveMarker, "ID: alpha", "Harness: claude-code", "Host: mac")...)
 	head = append(head, agentRow("echo", "disconnected", "ID: echo", "Harness: claude-code", "Host: mac")...)
 	for name, c := range cases {
-		fake := newFakeSwitchboard(t, "127.0.0.1", agents, c.status, c.body)
+		fake := newFakeServer(t, "127.0.0.1", agents, c.status, c.body)
 		fake.buildRaw = c.raw
 		rig := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary)
-		want := expectedMenu("jack 1", head, localSwitchboard(fake.url, true, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+		want := expectedMenu("jack 1", head, localServer(fake.url, true, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 		if got := rig.menu(t); got != want {
 			t.Errorf("%s:\n%s\nwant:\n%s", name, got, want)
 		}
@@ -504,25 +504,25 @@ func TestMenuTextShowsDiffersOnlyWhenBothCommitsAreNonEmptyAndDiffer(t *testing.
 		build    map[string]string
 		line     string
 	}{
-		"both set and different":         {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, other, ""), "Switchboard 0.2.0 (eeeeeee) (differs from this app)"},
-		"both set and equal":             {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, stampCommit, ""), "Switchboard 0.2.0 (a1b2c3d)"},
-		"a switchboard with no commit":   {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, "", ""), "Switchboard 0.2.0"},
-		"a dev switchboard, stamped app": {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild("dev", "", ""), "Switchboard dev"},
-		"an app with no commit":          {flagsFor(menubarVersion, "", ""), fakeBuild(menubarVersion, other, ""), "Switchboard 0.2.0 (eeeeeee)"},
-		"a dev app":                      {"", fakeBuild(menubarVersion, other, ""), "Switchboard 0.2.0 (eeeeeee)"},
-		"neither has a commit":           {flagsFor(menubarVersion, "", ""), fakeBuild(menubarVersion, "", ""), "Switchboard 0.2.0"},
-		"dev on both sides":              {"", fakeBuild("dev", "", ""), "Switchboard dev"},
+		"both set and different":    {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, other, ""), "Server 0.2.0 (eeeeeee) (differs from this app)"},
+		"both set and equal":        {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, stampCommit, ""), "Server 0.2.0 (a1b2c3d)"},
+		"a server with no commit":   {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild(menubarVersion, "", ""), "Server 0.2.0"},
+		"a dev server, stamped app": {flagsFor(menubarVersion, stampCommit, stampDate), fakeBuild("dev", "", ""), "Server dev"},
+		"an app with no commit":     {flagsFor(menubarVersion, "", ""), fakeBuild(menubarVersion, other, ""), "Server 0.2.0 (eeeeeee)"},
+		"a dev app":                 {"", fakeBuild(menubarVersion, other, ""), "Server 0.2.0 (eeeeeee)"},
+		"neither has a commit":      {flagsFor(menubarVersion, "", ""), fakeBuild(menubarVersion, "", ""), "Server 0.2.0"},
+		"dev on both sides":         {"", fakeBuild("dev", "", ""), "Server dev"},
 	}
 	for name, c := range cases {
-		fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, 200, c.build)
+		fake := newFakeServer(t, "127.0.0.1", []any{}, 200, c.build)
 		got := newMenubarRig(t, c.appFlags, fake.url, landlineNextToBinary).menu(t)
 		if !strings.Contains(got, "\n  "+c.line+disabledMark+"\n") {
-			t.Errorf("%s: the Switchboard submenu lacks %q:\n%s", name, c.line, got)
+			t.Errorf("%s: the Server submenu lacks %q:\n%s", name, c.line, got)
 		}
 	}
 }
 
-func TestMenuTextAgainstARealSwitchboardListsConnectedFirstThenProjectThenIDWithMarkersAndTheCount(t *testing.T) {
+func TestMenuTextAgainstARealServerListsConnectedFirstThenProjectThenIDWithMarkersAndTheCount(t *testing.T) {
 	t.Parallel()
 	menubarBinary(t, defaultFlags(t))
 	w := start(t)
@@ -684,12 +684,12 @@ func TestMenuTextEnablesStartAloneWhenUnreachableAndStopAndRestartWhenReachableW
 	dead := deadAddress(t)
 	for name, where := range map[string]landlineAt{"next to the binary": landlineNextToBinary, "on the path": landlineOnPath} {
 		reachable := newMenubarRig(t, flags, w.url, where).menu(t)
-		want := expectedMenu("jack", nil, localSwitchboard(w.url, true, switchboardBuildLine(releaseVersion(t), "")), menubarBuildLine(releaseVersion(t), ""))
+		want := expectedMenu("jack", nil, localServer(w.url, true, serverBuildLine(releaseVersion(t), "")), menubarBuildLine(releaseVersion(t), ""))
 		if reachable != want {
 			t.Errorf("%s, reachable:\n%s\nwant:\n%s", name, reachable, want)
 		}
 		unreachable := newMenubarRig(t, flags, dead, where).menu(t)
-		want = expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(dead, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+		want = expectedMenu("jack dimmed", unreachableHead(), localServer(dead, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 		if unreachable != want {
 			t.Errorf("%s, unreachable:\n%s\nwant:\n%s", name, unreachable, want)
 		}
@@ -701,23 +701,23 @@ func TestMenuTextDisablesStartStopAndRestartAndSaysToRunJustInstallWhenLandlineI
 	w := start(t)
 	flags := defaultFlags(t)
 	dead := deadAddress(t)
-	missing := switchboardItems{first: notFoundLine(), build: switchboardBuildLine(releaseVersion(t), "")}
+	missing := serverItems{first: notFoundLine(), build: serverBuildLine(releaseVersion(t), "")}
 	want := expectedMenu("jack", nil, missing, menubarBuildLine(releaseVersion(t), ""))
 	if got := newMenubarRig(t, flags, w.url, landlineMissing).menu(t); got != want {
 		t.Errorf("reachable:\n%s\nwant:\n%s", got, want)
 	}
-	missing.build = "Switchboard (build unknown)"
+	missing.build = "Server (build unknown)"
 	want = expectedMenu("jack dimmed", unreachableHead(), missing, menubarBuildLine(releaseVersion(t), ""))
 	if got := newMenubarRig(t, flags, dead, landlineMissing).menu(t); got != want {
 		t.Errorf("unreachable:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func remoteItemsFor(address string) switchboardItems {
-	return switchboardItems{first: "Remote switchboard at " + address, build: "Switchboard (build unknown)"}
+func remoteItemsFor(address string) serverItems {
+	return serverItems{first: "Remote server at " + address, build: "Server (build unknown)"}
 }
 
-func TestMenuTextTreatsAnAddressThatIsNotThisMachinesAsARemoteSwitchboardWithAllThreeServerItemsDisabled(t *testing.T) {
+func TestMenuTextTreatsAnAddressThatIsNotThisMachinesAsARemoteServerWithAllThreeServerItemsDisabled(t *testing.T) {
 	t.Parallel()
 	flags := defaultFlags(t)
 	remotes := []string{
@@ -743,7 +743,7 @@ func TestMenuTextTreatsAnAddressOfThisMachineThatIsNotLoopbackAsLocalAndEnablesS
 	}
 	flags := defaultFlags(t)
 	address := "http://" + net.JoinHostPort(own, freePort(t))
-	want := expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(address, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack dimmed", unreachableHead(), localServer(address, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 	for _, where := range []landlineAt{landlineNextToBinary, landlineOnPath} {
 		if got := newMenubarRig(t, flags, address, where).menu(t); got != want {
 			t.Errorf("%s, landline at %d:\n%s\nwant:\n%s", address, where, got, want)
@@ -755,7 +755,7 @@ func TestMenuTextTreatsAHostNameThatResolvesToAnAddressOfThisMachineAsLocal(t *t
 	t.Parallel()
 	name := ownNamedHost(t)
 	address := "http://" + net.JoinHostPort(name, freePort(t))
-	want := expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(address, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack dimmed", unreachableHead(), localServer(address, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 	if got := newMenubarRig(t, defaultFlags(t), address, landlineNextToBinary).menu(t); got != want {
 		t.Errorf("%s:\n%s\nwant:\n%s", address, got, want)
 	}
@@ -772,17 +772,17 @@ func TestMenuTextTreatsLocalhostAndIPv6LoopbackAndATrailingSlashAsLocal(t *testi
 	flags := defaultFlags(t)
 	for _, address := range []string{"http://localhost:" + freePort(t), "http://[::1]:" + freePort(t), "http://127.0.0.2:" + freePort(t)} {
 		got := newMenubarRig(t, flags, address, landlineNextToBinary).menu(t)
-		want := expectedMenu("jack dimmed", unreachableHead(), localSwitchboard(address, false, "Switchboard (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
+		want := expectedMenu("jack dimmed", unreachableHead(), localServer(address, false, "Server (build unknown)"), menubarBuildLine(releaseVersion(t), ""))
 		if got != want {
 			t.Errorf("%s:\n%s\nwant:\n%s", address, got, want)
 		}
 	}
-	fake := newFakeSwitchboard(t, "127.0.0.1", []any{}, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", []any{}, 200, fakeBuild(menubarVersion, "", ""))
 	got := newMenubarRig(t, flags, fake.url+"/", landlineNextToBinary).menu(t)
 	hostPort := strings.TrimPrefix(fake.url, "http://")
 	if !strings.HasPrefix(got, "icon: jack\n") || !strings.Contains(got, "\n  Running at http://"+hostPort) ||
 		!strings.Contains(got, "\n  Start"+disabledMark+"\n  Stop\n  Restart\n  Rotate secret…\n") {
-		t.Errorf("a trailing slash made the switchboard look remote or unreachable:\n%s", got)
+		t.Errorf("a trailing slash made the server look remote or unreachable:\n%s", got)
 	}
 }
 
@@ -796,10 +796,10 @@ func TestMenuTextFindsLandlineOnThePathThatTheLoginShellPrintsWhenItsOwnPathIsEm
 	}
 	cases := map[string]struct {
 		printed string
-		want    switchboardItems
+		want    serverItems
 	}{
-		"a login shell path with landline":    {withLandline, localSwitchboard(dead, false, "Switchboard (build unknown)")},
-		"a login shell path without landline": {t.TempDir(), switchboardItems{first: notFoundLine(), build: "Switchboard (build unknown)"}},
+		"a login shell path with landline":    {withLandline, localServer(dead, false, "Server (build unknown)")},
+		"a login shell path without landline": {t.TempDir(), serverItems{first: notFoundLine(), build: "Server (build unknown)"}},
 	}
 	for name, c := range cases {
 		source := menubarBinary(t, flags)
@@ -842,7 +842,7 @@ func TestMenuTextShowsOnlyTheMenubarBuildFormsOfTheDecisionRecords(t *testing.T)
 func TestMenuTextRowShapesAreExactlyTheSolidAndTheHollowCircleAndTheTitleHasNoStateWord(t *testing.T) {
 	t.Parallel()
 	agents := []map[string]any{fakeAgent("alpha", true, nil), fakeAgent("bravo", false, nil)}
-	fake := newFakeSwitchboard(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
 	got := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary).menu(t)
 	lines := menuLines(got)
 	if lines[1] != "\u25cf alpha" {
@@ -862,10 +862,10 @@ func TestMenuTextRowShapesAreExactlyTheSolidAndTheHollowCircleAndTheTitleHasNoSt
 func TestMenuTextShowsAnAgentWithATaskAndNoProjectAsItsIDAloneWithAStateIDAndTaskSubmenu(t *testing.T) {
 	t.Parallel()
 	agents := []map[string]any{fakeAgent("alpha", true, map[string]any{"task": "docs only"})}
-	fake := newFakeSwitchboard(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
+	fake := newFakeServer(t, "127.0.0.1", agents, 200, fakeBuild(menubarVersion, "", ""))
 	got := newMenubarRig(t, defaultFlags(t), fake.url, landlineNextToBinary).menu(t)
 	row := agentRow("alpha", liveMarker, "ID: alpha", "Task: docs only", "Harness: claude-code", "Host: mac")
-	want := expectedMenu("jack 1", row, localSwitchboard(fake.url, true, switchboardBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
+	want := expectedMenu("jack 1", row, localServer(fake.url, true, serverBuildLine(menubarVersion, "")), menubarBuildLine(releaseVersion(t), ""))
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
@@ -913,7 +913,7 @@ func TestMenuTextWithNoFileReachesLoopbackAtTheLandlinePortWithTheEnvironmentSec
 	}
 }
 
-func TestMenuTextTreatsAConfigFileWithABadLineAsUnreadableEvenWhenAnHTTPSwitchboardAnswersAtItsHostAndPort(t *testing.T) {
+func TestMenuTextTreatsAConfigFileWithABadLineAsUnreadableEvenWhenAnHTTPServerAnswersAtItsHostAndPort(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	host, port := hostAndPort(t, w.addr)

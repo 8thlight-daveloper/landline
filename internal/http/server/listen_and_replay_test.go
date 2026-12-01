@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestTheStartPeriodBeginsWhenTheSwitchboardListensAndNotWhenItIsMade(t *testing.T) {
+func TestTheStartPeriodBeginsWhenTheServerListensAndNotWhenItIsMade(t *testing.T) {
 	made := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	clock := &settableClock{now: made}
 	h := startNotListening(t, func(cfg *Config) {
@@ -22,12 +22,12 @@ func TestTheStartPeriodBeginsWhenTheSwitchboardListensAndNotWhenItIsMade(t *test
 	clock.set(listened.Add(1200 * time.Millisecond))
 	early := machineAuthorization(key, "linux-box", listened.Unix()+1, "POST", "/v1/observers", body)
 	if status, raw := h.sendWithAuthorization("POST", "/v1/observers", early, body); status != http.StatusUnauthorized {
-		t.Errorf("a request timed 1 second after the switchboard began to listen, and 21 seconds after it was made: %d %s, want 401", status, raw)
+		t.Errorf("a request timed 1 second after the server began to listen, and 21 seconds after it was made: %d %s, want 401", status, raw)
 	}
 	clock.set(listened.Add(6200 * time.Millisecond))
 	after := machineAuthorization(key, "linux-box", listened.Unix()+6, "POST", "/v1/observers", body)
 	if status, raw := h.sendWithAuthorization("POST", "/v1/observers", after, body); status != http.StatusOK {
-		t.Errorf("a request timed 6 seconds after the switchboard began to listen: %d %s, want 200", status, raw)
+		t.Errorf("a request timed 6 seconds after the server began to listen: %d %s, want 200", status, raw)
 	}
 }
 

@@ -35,13 +35,13 @@ func main() {
 		ready.Write([]byte("1"))
 		time.Sleep(time.Hour)
 	case "listening-line-only":
-		fmt.Fprintln(os.Stderr, "landline-switchboard: listening on 127.0.0.1:1, host \"alpha-host\"")
+		fmt.Fprintln(os.Stderr, "landline-server: listening on 127.0.0.1:1, host \"alpha-host\"")
 		time.Sleep(time.Hour)
 	case "exit3":
-		fmt.Fprintln(os.Stderr, "landline-switchboard: cannot listen on alpha: address already in use")
+		fmt.Fprintln(os.Stderr, "landline-server: cannot listen on alpha: address already in use")
 		os.Exit(3)
 	case "exit1":
-		fmt.Fprintln(os.Stderr, "landline-switchboard: alpha could not start")
+		fmt.Fprintln(os.Stderr, "landline-server: alpha could not start")
 		os.Exit(1)
 	case "close-then-exit":
 		ready.Close()
@@ -65,7 +65,7 @@ func main() {
 func takeLock() *os.File {
 	dir := filepath.Join(os.Getenv("HOME"), ".local", "share", "landline")
 	os.MkdirAll(dir, 0o700)
-	lock, err := os.OpenFile(filepath.Join(dir, "switchboard.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(dir, "server.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil || syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		os.Exit(1)
 	}

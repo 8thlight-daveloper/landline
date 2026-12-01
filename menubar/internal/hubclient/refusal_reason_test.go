@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	formerGenericRefusal = "missing or wrong switchboard secret or machine signature"
-	formerClockMessage   = "the clock of this machine differs from the switchboard's by 75 seconds. Set the clock"
+	formerGenericRefusal = "missing or wrong server secret or machine signature"
+	formerClockMessage   = "the clock of this machine differs from the server's by 75 seconds. Set the clock"
 )
 
 type advice int
@@ -36,10 +36,10 @@ type reasonCase struct {
 }
 
 var reasonCases = []reasonCase{
-	{"refused with a reworded message", `{"error":"the switchboard turned this request away","reason":"refused"}`, true, genericAdvice, ""},
+	{"refused with a reworded message", `{"error":"the server turned this request away","reason":"refused"}`, true, genericAdvice, ""},
 	{"refused with the former clock text", `{"error":"` + formerClockMessage + `","reason":"refused"}`, true, genericAdvice, ""},
 	{"clock ahead with the former generic text", `{"error":"` + formerGenericRefusal + `","reason":"clock","clock_difference":437}`, false, clockAdvice, ""},
-	{"clock with the switchboard's own clock message", `{"error":"the clock of this machine differs from the switchboard's by 437 seconds. Set the clock","reason":"clock","clock_difference":437}`, false, clockAdvice, ""},
+	{"clock with the server's own clock message", `{"error":"the clock of this machine differs from the server's by 437 seconds. Set the clock","reason":"clock","clock_difference":437}`, false, clockAdvice, ""},
 	{"clock behind with the former generic text", `{"error":"` + formerGenericRefusal + `","reason":"clock","clock_difference":-437}`, false, clockAdvice, ""},
 	{"an unknown reason", `{"error":"` + formerClockMessage + `","reason":"weather","clock_difference":75}`, true, genericAdvice, formerClockMessage},
 	{"no reason with the former clock text", `{"error":"` + formerClockMessage + `"}`, true, genericAdvice, formerClockMessage},
@@ -135,7 +135,7 @@ func checkAdvice(t *testing.T, each reasonCase, err error) {
 		}
 	}
 	if each.shownAsGiven != "" && !strings.Contains(err.Error(), each.shownAsGiven) {
-		t.Errorf("the error does not show the switchboard's message as given, %q: %q", each.shownAsGiven, err)
+		t.Errorf("the error does not show the server's message as given, %q: %q", each.shownAsGiven, err)
 	}
 }
 
@@ -162,7 +162,7 @@ func TestARefusedSignedRegistrationRetriesForSixSecondsOrNotAtAllAndAdvisesByThe
 
 func TestARefusedSignedRegistrationIsSignedAnewAboutOnceASecondUntilSixSecondsAfterTheFirstRefusal(t *testing.T) {
 	t.Parallel()
-	server, registrations := reasonRefusingHub(t, `{"error":"the switchboard turned this request away","reason":"refused"}`)
+	server, registrations := reasonRefusingHub(t, `{"error":"the server turned this request away","reason":"refused"}`)
 	_, err := NewWith(server.URL, Credential{Machine: "linux-box", Key: reasonKey()}).Agents()
 	checkAdvice(t, reasonCases[0], err)
 	seen := registrations.all()
@@ -190,7 +190,7 @@ func TestARefusedSignedRegistrationIsSignedAnewAboutOnceASecondUntilSixSecondsAf
 	}
 }
 
-func TestARegistrationRefusedInTheStartPeriodOfASwitchboardThatJustStartedEndsInTheAgentList(t *testing.T) {
+func TestARegistrationRefusedInTheStartPeriodOfAServerThatJustStartedEndsInTheAgentList(t *testing.T) {
 	t.Parallel()
 	sleeper.Until(time.Now().Truncate(time.Second).Add(time.Second))
 	startSecond := time.Now().Unix()
@@ -202,7 +202,7 @@ func TestARegistrationRefusedInTheStartPeriodOfASwitchboardThatJustStartedEndsIn
 			if unix, _ := signedTimeOf(r); unix <= startSecond+5 {
 				refusals.Add(1)
 				w.WriteHeader(http.StatusUnauthorized)
-				w.Write([]byte(`{"error":"missing or wrong switchboard secret or machine signature","reason":"refused"}`))
+				w.Write([]byte(`{"error":"missing or wrong server secret or machine signature","reason":"refused"}`))
 				return
 			}
 			w.Write([]byte(`{"token":"observer-token"}`))
@@ -216,9 +216,9 @@ func TestARegistrationRefusedInTheStartPeriodOfASwitchboardThatJustStartedEndsIn
 	t.Cleanup(server.Close)
 	agents, err := NewWith(server.URL, Credential{Machine: "linux-box", Key: reasonKey()}).Agents()
 	if err != nil || len(agents) != 1 {
-		t.Fatalf("a registration refused in the 5 second start period of a switchboard that started at a whole second: %+v %v after %d refusals, want the agent list after a retry", agents, err, refusals.Load())
+		t.Fatalf("a registration refused in the 5 second start period of a server that started at a whole second: %+v %v after %d refusals, want the agent list after a retry", agents, err, refusals.Load())
 	}
 	if refusals.Load() == 0 {
-		t.Errorf("the fake switchboard refused nothing, so the test did not reach the start period")
+		t.Errorf("the fake server refused nothing, so the test did not reach the start period")
 	}
 }

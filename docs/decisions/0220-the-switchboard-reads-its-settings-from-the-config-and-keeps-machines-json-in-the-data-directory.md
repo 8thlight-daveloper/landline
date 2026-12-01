@@ -4,10 +4,10 @@ status: accepted
 approval: person
 approver: {kind: person, name: dnawara}
 note: Drafted on 2026-11-23 from the person's choice of settings in config.toml over a file of the last run's flags. It adds a table to config.toml and moves machines.json, two stored formats, which the person approved. Amended on 2026-11-24, so that `signature-window` is 5 seconds by default and from 1 to 5 seconds, as 0200 says. Amended on 2026-11-24 again after the fifth review, so that one machine runs one switchboard under a lock file, a log path cannot name the machines file, files are compared by identity, and every other start failure exits `1`. The second amendment of 2026-11-24 adds a stored file, and the person approved it on 2026-11-24. Amended on 2026-11-24 a third time, so that a command line the switchboard cannot parse exits `2`. The person approved the third amendment of 2026-11-24 on 2026-11-24. Amended on 2026-11-24 a fourth time after the sixth review, so that `up` reads only a line that begins with the switchboard's prefix, a value a person chose is printed on one line, and the log-path rule covers a machines file not yet made and the old one. The person approved it on 2026-11-24. Amended on 2026-11-24 a fifth time after the eighth review, so that an empty `machines.json` at the new path does not hide machines in the old one, and no line advises deleting an old file that holds machines. The person approved it on 2026-11-24. Amended on 2026-11-24 a sixth time after the ninth review, which reverts the fifth, so that an empty list again means no machine is joined, because the switchboard no longer makes `machines.json` before it opens the log, and `switchboard.lock` holds the switchboard's process id. The person approved it on 2026-11-24.
-affects: [cli/command, switchboard/server, agent/viewer, menubar/viewer]
+affects: [cli/command, http/server, agent/viewer, menubar/viewer]
 builds-on: ['0040', '0110', '0140', '0170', '0190', '0200']
 partly-supersedes: ['0190', '0200']
-partly-superseded-by: ['0240']
+partly-superseded-by: ['0240', '0300']
 ---
 
 # 0220. The switchboard reads its settings from `config.toml` and keeps `machines.json` in the data directory

@@ -8,9 +8,9 @@ import (
 	"github.com/8thlight-daveloper/landline/menubar/internal/hubclient"
 )
 
-const noCredentialLine = "No switchboard credential"
+const noCredentialLine = "No server credential"
 
-const longNoCredentialFailure = "Failed: there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
+const longNoCredentialFailure = "Failed: there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
 
 func stateLine(s *Session) string {
 	lines := strings.Split(s.Menu().Text(), "\n")
@@ -31,7 +31,7 @@ func TestWithNoCredentialTheStateLineIsTheShortNoCredentialLine(t *testing.T) {
 func TestAnActionThatFailsWhileThereIsNoCredentialShowsTheShortLineWhateverTheCommandPrinted(t *testing.T) {
 	for _, printed := range []string{
 		longNoCredentialFailure,
-		"Failed: Switchboard unreachable",
+		"Failed: Server unreachable",
 		"Failed: cannot listen on alpha-host:8787",
 		"Failed: exit status 1",
 	} {

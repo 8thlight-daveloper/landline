@@ -40,7 +40,7 @@
             ldflags = stampFlags;
             meta.mainProgram = name;
           };
-          landline-switchboard = rootBinary "landline-switchboard";
+          landline-server = rootBinary "landline-server";
           landline-mcp = rootBinary "landline-mcp";
           landline = pkgs.buildGoModule {
             pname = "landline";
@@ -74,10 +74,10 @@
         in
         {
           go = pkgs.go;
-          inherit landline-switchboard landline-mcp landline;
+          inherit landline-server landline-mcp landline;
           default = pkgs.runCommand "landline-${releaseVersion}" { meta.mainProgram = "landline"; } ''
             mkdir -p $out/bin
-            cp ${landline}/bin/landline ${landline-switchboard}/bin/landline-switchboard ${landline-mcp}/bin/landline-mcp $out/bin/
+            cp ${landline}/bin/landline ${landline-server}/bin/landline-server ${landline-mcp}/bin/landline-mcp $out/bin/
             ${pkgs.lib.optionalString darwin "cp ${landline-menubar}/bin/landline-menubar $out/bin/"}
           '';
         } // pkgs.lib.optionalAttrs darwin { inherit landline-menubar; };
@@ -88,7 +88,7 @@
         (system: each: each // {
           landline-version = nixpkgs.legacyPackages.${system}.runCommand "landline-version-check" { } ''
             bundle=${outputs.packages.${system}.default}
-            for name in landline landline-switchboard landline-mcp ${nixpkgs.lib.optionalString nixpkgs.legacyPackages.${system}.stdenv.hostPlatform.isDarwin "landline-menubar"}; do
+            for name in landline landline-server landline-mcp ${nixpkgs.lib.optionalString nixpkgs.legacyPackages.${system}.stdenv.hostPlatform.isDarwin "landline-menubar"}; do
               if [ -L "$bundle/bin/$name" ]; then
                 echo "$name in the bundle is a symlink, so its siblings are not beside it" >&2
                 exit 1
@@ -96,7 +96,7 @@
               got="$("$bundle/bin/$name" version | tail -n 1)"
               case "$name" in
                 landline) want=${builtins.toJSON (expectedVersionLine "landline")} ;;
-                landline-switchboard) want=${builtins.toJSON (expectedVersionLine "landline-switchboard")} ;;
+                landline-server) want=${builtins.toJSON (expectedVersionLine "landline-server")} ;;
                 landline-mcp) want=${builtins.toJSON (expectedVersionLine "landline-mcp")} ;;
                 landline-menubar) want=${builtins.toJSON (expectedVersionLine "landline-menubar")} ;;
               esac

@@ -1,7 +1,7 @@
 # config.toml
 
-The exact format of `~/.config/landline/config.toml`. The file names the switchboard, holds this machine's credential,
-and holds the switchboard's settings. The rules come from
+The exact format of `~/.config/landline/config.toml`. The file names the server, holds this machine's credential, and
+holds the server's settings. The rules come from
 [0190](../decisions/0190-one-toml-config-names-the-switchboard-by-host-and-port.md),
 [0200](../decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md), and
 [0220](../decisions/0220-the-switchboard-reads-its-settings-from-the-config-and-keeps-machines-json-in-the-data-directory.md).
@@ -46,14 +46,14 @@ The reader accepts a subset of TOML (0190, 0220). Each line, after leading and t
 
 | Key       | Value                                                                                              | Default                      | Record |
 | --------- | -------------------------------------------------------------------------------------------------- | ---------------------------- | ------ |
-| `secret`  | Text. The switchboard's shared secret                                                              | none                         | 0190   |
+| `secret`  | Text. The server's shared secret                                                                   | none                         | 0190   |
 | `host`    | Text. A name or an IP address, with no scheme, port, or brackets                                   | `127.0.0.1`                  | 0190   |
 | `port`    | A whole number from 1 to 65535                                                                     | `LANDLINE_PORT`, else `8787` | 0190   |
 | `machine` | Text. This machine's name: 1 to 32 lower case letters, digits, and hyphens, starting with a letter | none                         | 0200   |
 
-- A client reaches the switchboard at `http://` plus `host:port`, with brackets around an IPv6 host. Every client speaks
+- A client reaches the server at `http://` plus `host:port`, with brackets around an IPv6 host. Every client speaks
   `http` (0190).
-- One address names both where the switchboard listens and where clients connect. No key names a role (0190).
+- One address names both where the server listens and where clients connect. No key names a role (0190).
 - A missing file, or a file that omits `host` or `port`, means the default. A missing secret is an error only when a
   program needs it and has no other credential (0190, 0200).
 - A machine that joined with an invite code has `machine` and no `secret`, so it holds one credential, its `machine.key`
@@ -61,8 +61,8 @@ The reader accepts a subset of TOML (0190, 0220). Each line, after leading and t
 
 ## The `[server]` table
 
-Only `landline-switchboard` takes its settings from the table. The keys are the switchboard's flag names without the
-leading `--` (0220).
+Only `landline-server` takes its settings from the table. The keys are the server's flag names without the leading `--`
+(0220).
 
 | Key                | Value                                                     | Default                             |
 | ------------------ | --------------------------------------------------------- | ----------------------------------- |
@@ -91,7 +91,7 @@ Each of these is an error. The message names the file and the line number and ne
 - A `signature-window` below 1 second or above 5 seconds (0200).
 - A second `[server]` heading, or a key given twice in `[server]` (0220).
 
-An error stops the program before it changes anything. `landline-switchboard`, `landline server up`, `restart`, and
+An error stops the program before it changes anything. `landline-server`, `landline server up`, `restart`, and
 `rotate-secret` exit `1`, and `rotate-secret` reads the file before it saves a new secret (0220, 0240).
 
 Rejected lines:
@@ -109,7 +109,7 @@ Rejected lines:
 
 | Program                                 | Reads                                                                                                                                               |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `landline-switchboard`                  | `secret`, `host`, `port`, and `[server]` (0190, 0220), and `secret` again on `SIGHUP` (0240)                                                        |
+| `landline-server`                       | `secret`, `host`, `port`, and `[server]` (0190, 0220), and `secret` again on `SIGHUP` (0240)                                                        |
 | `landline` commands                     | `secret`, `host`, `port`, `machine`. `up` and `restart` also read `[server]` to compare it with their flags, and `rotate-secret` to check it (0220) |
 | `landline-mcp`                          | `secret`, `host`, `port`, `machine` (0190, 0200)                                                                                                    |
 | The screen (`landline` with no command) | `secret`, `host`, `port`, `machine`. It skips `[server]` (0190, 0200, 0220)                                                                         |
@@ -119,13 +119,13 @@ The screen and the menu bar keep their own copies of the reader, and every copy 
 
 ## Who writes which keys
 
-| Command                                     | Writes                                                                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `landline server up`                        | `secret` when there is none. `host` and `port`, as the person gave them, after the switchboard listens (0190) |
-| `landline server restart`                   | `host` and `port` from `--addr`, after the switchboard listens (0190)                                         |
-| `landline server rotate-secret`             | `secret` (0170, 0220, 0240)                                                                                   |
-| `landline server join <host:port>`          | `host`, `port`, and `secret` from `LANDLINE_SECRET` or standard input (0190)                                  |
-| `landline server join <host:port> --code C` | `host`, `port`, and `machine`, and removes `secret` (0200)                                                    |
+| Command                                     | Writes                                                                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `landline server up`                        | `secret` when there is none. `host` and `port`, as the person gave them, after the server listens (0190) |
+| `landline server restart`                   | `host` and `port` from `--addr`, after the server listens (0190)                                         |
+| `landline server rotate-secret`             | `secret` (0170, 0220, 0240)                                                                              |
+| `landline server join <host:port>`          | `host`, `port`, and `secret` from `LANDLINE_SECRET` or standard input (0190)                             |
+| `landline server join <host:port> --code C` | `host`, `port`, and `machine`, and removes `secret` (0200)                                               |
 
 - The writer changes the lines of the keys it saves and keeps every other line, including comments and the `[server]`
   table (0190, 0220).
@@ -137,8 +137,8 @@ The screen and the menu bar keep their own copies of the reader, and every copy 
 
 ## Overrides
 
-- A flag given to `landline-switchboard`, `up`, or `restart` overrides `[server]` for that run only. When it differs
-  from the table's value, or from the default, the command prints one line that says so and names `config.toml` (0220).
+- A flag given to `landline-server`, `up`, or `restart` overrides `[server]` for that run only. When it differs from the
+  table's value, or from the default, the command prints one line that says so and names `config.toml` (0220).
 - `--addr host:port` overrides `host` and `port` for `up` and `restart`, and is the one flag whose value a command saves
   (0190, 0220).
 - `LANDLINE_URL` overrides `host` and `port`, and `LANDLINE_SECRET` overrides `secret`, for every client (0190).

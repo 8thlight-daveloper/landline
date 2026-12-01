@@ -39,43 +39,43 @@ func (c *configuredHome) symlink(target, link string) string {
 	return link
 }
 
-func TestASecondSwitchboardWithTheSameHomeExitsOneNamingTheLockFileWhileTheFirstRuns(t *testing.T) {
+func TestASecondServerWithTheSameHomeExitsOneNamingTheLockFileWhileTheFirstRuns(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
-	first := c.startSwitchboard()
+	first := c.startServer()
 	other := freeAddr(t)
-	second := c.switchboardExit("--addr", other, "--log", c.path("other-logs/log.jsonl"))
-	if second.code != 1 || !strings.Contains(second.stderr, "switchboard.lock") {
-		t.Errorf("a second switchboard: %d %q, want 1 and a message that names switchboard.lock", second.code, second.stderr)
+	second := c.serverExit("--addr", other, "--log", c.path("other-logs/log.jsonl"))
+	if second.code != 1 || !strings.Contains(second.stderr, "server.lock") {
+		t.Errorf("a second server: %d %q, want 1 and a message that names server.lock", second.code, second.stderr)
 	}
 	if answers(other) {
-		t.Errorf("the second switchboard listens at %s", other)
+		t.Errorf("the second server listens at %s", other)
 	}
-	info, err := os.Stat(c.dataFile("switchboard.lock"))
+	info, err := os.Stat(c.dataFile("server.lock"))
 	if err != nil {
-		t.Fatalf("the running switchboard made no lock file: %v", err)
+		t.Fatalf("the running server made no lock file: %v", err)
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Errorf("the lock file has mode %o, want 600", info.Mode().Perm())
 	}
 	first.stop()
-	if !exists(c.dataFile("switchboard.lock")) {
-		t.Errorf("the lock file was deleted when the switchboard was killed")
+	if !exists(c.dataFile("server.lock")) {
+		t.Errorf("the lock file was deleted when the server was killed")
 	}
-	c.startSwitchboard()
+	c.startServer()
 }
 
-func TestTheLockFileStaysAfterTheSwitchboardStopsAndALeftLockFileLetsTheNextOneStart(t *testing.T) {
+func TestTheLockFileStaysAfterTheServerStopsAndALeftLockFileLetsTheNextOneStart(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	c.mustLandline("server", "up")
 	c.mustLandline("server", "down")
-	if !exists(c.dataFile("switchboard.lock")) {
+	if !exists(c.dataFile("server.lock")) {
 		t.Fatalf("no lock file is left after server down")
 	}
 	c.mustLandline("server", "up")
 	if !answers(c.addr) {
-		t.Errorf("the switchboard did not start over the lock file a stopped one left")
+		t.Errorf("the server did not start over the lock file a stopped one left")
 	}
 }
 
@@ -86,13 +86,13 @@ func TestALogPathThatIsTheMachinesFileOrTheLockFileStopsTheStartWithExitOneNamin
 			return c.dataFile("machines.json"), "machines.json"
 		},
 		"the lock file itself": func(c *configuredHome) (string, string) {
-			return c.dataFile("switchboard.lock"), "switchboard.lock"
+			return c.dataFile("server.lock"), "server.lock"
 		},
 		"a link to machines.json": func(c *configuredHome) (string, string) {
 			return c.symlink(c.dataFile("machines.json"), c.path("links/log.jsonl")), "machines.json"
 		},
 		"a link to the lock file": func(c *configuredHome) (string, string) {
-			return c.symlink(c.dataFile("switchboard.lock"), c.path("links/log.jsonl")), "switchboard.lock"
+			return c.symlink(c.dataFile("server.lock"), c.path("links/log.jsonl")), "server.lock"
 		},
 		"a second path through a linked folder": func(c *configuredHome) (string, string) {
 			return filepath.Join(c.symlink(c.dataDir(), c.path("aliased")), "machines.json"), "machines.json"
@@ -102,9 +102,9 @@ func TestALogPathThatIsTheMachinesFileOrTheLockFileStopsTheStartWithExitOneNamin
 			t.Parallel()
 			c := newConfiguredHome(t, "")
 			c.writeDataFile("machines.json", "[]\n")
-			c.writeDataFile("switchboard.lock", "")
+			c.writeDataFile("server.lock", "")
 			logPath, named := logOf(c)
-			result := c.switchboardExit("--log", logPath)
+			result := c.serverExit("--log", logPath)
 			if result.code != 1 || !strings.Contains(result.stderr, logPath) || !strings.Contains(result.stderr, named) {
 				t.Errorf("--log %s: %d %q, want 1 and a message that names the log and %s", logPath, result.code, result.stderr, named)
 			}
@@ -120,11 +120,11 @@ func TestALogFolderLinkedToTheDataDirectoryGetsNoLineAboutAnOldMachinesFile(t *t
 	c := newConfiguredHome(t, "")
 	c.writeDataFile("machines.json", "[]\n")
 	logs := c.symlink(c.dataDir(), c.path("logs"))
-	p := c.startSwitchboard("--log", filepath.Join(logs, "log.jsonl"))
+	p := c.startServer("--log", filepath.Join(logs, "log.jsonl"))
 	said := p.stderr.String()
 	for _, word := range []string{"no longer read", "delete", "copied", filepath.Join(logs, "machines.json")} {
 		if strings.Contains(said, word) {
-			t.Errorf("the old and new machines.json are the same file, and the switchboard says %q: %q", word, said)
+			t.Errorf("the old and new machines.json are the same file, and the server says %q: %q", word, said)
 		}
 	}
 	if got := readFileOrFail(t, c.dataFile("machines.json")); got != "[]\n" {
@@ -146,7 +146,7 @@ func TestAnOldMachinesFileThatHoldsNoListStopsTheStartAndWritesNothing(t *testin
 			if err := os.WriteFile(old, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			result := c.switchboardExit("--log", filepath.Join(customDir, "log.jsonl"))
+			result := c.serverExit("--log", filepath.Join(customDir, "log.jsonl"))
 			if result.code != 1 || !strings.Contains(result.stderr, old) {
 				t.Errorf("an old machines.json of %q: %d %q, want 1 and the error that names it", content, result.code, result.stderr)
 			}
@@ -160,7 +160,7 @@ func TestAnOldMachinesFileThatHoldsNoListStopsTheStartAndWritesNothing(t *testin
 	}
 }
 
-func TestEverySettingTheSwitchboardCannotReadStopsItWithExitOne(t *testing.T) {
+func TestEverySettingTheServerCannotReadStopsItWithExitOne(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		env  []string
@@ -182,7 +182,7 @@ func TestEverySettingTheSwitchboardCannotReadStopsItWithExitOne(t *testing.T) {
 				c.writeConfig("secret = \"" + secret + "\"\n")
 				c.env = withEnv(c.env, setting.env...)
 			}
-			if result := c.switchboardExit(setting.args...); result.code != 1 {
+			if result := c.serverExit(setting.args...); result.code != 1 {
 				t.Errorf("%d %q, want 1", result.code, result.stderr)
 			}
 		})
@@ -204,10 +204,10 @@ func TestALogFlagWithALiteralTildeUsesTheExpandedPathAndComparesWithTheTableAsTh
 		t.Errorf("the flag names the table's log, and up printed a differing line: %q", same.stdout)
 	}
 	if !exists(c.path("logs/alpha.jsonl")) {
-		t.Errorf("the switchboard did not open %s", c.path("logs/alpha.jsonl"))
+		t.Errorf("the server did not open %s", c.path("logs/alpha.jsonl"))
 	}
 	if exists(filepath.Join(work, "~")) || exists(filepath.Join(c.home, "~")) {
-		t.Errorf("the switchboard made a folder named ~ instead of using the home directory")
+		t.Errorf("the server made a folder named ~ instead of using the home directory")
 	}
 	c.mustLandline("server", "down")
 	other := c.landlineIn(work, "server", "up", "--log", "~/logs/bravo.jsonl")
@@ -215,7 +215,7 @@ func TestALogFlagWithALiteralTildeUsesTheExpandedPathAndComparesWithTheTableAsTh
 		t.Errorf("a flag that names another log under ~: %+v, want one differing line", other)
 	}
 	if !exists(c.path("logs/bravo.jsonl")) || exists(filepath.Join(work, "~")) {
-		t.Errorf("the switchboard did not open %s", c.path("logs/bravo.jsonl"))
+		t.Errorf("the server did not open %s", c.path("logs/bravo.jsonl"))
 	}
 }
 
@@ -234,7 +234,7 @@ func TestALogPathThatWouldBeMachinesJSONOnceMadeStopsTheStartAndMakesNoMachinesF
 	}
 	aliased := c.symlink(c.dataDir(), c.path("aliased"))
 	logPath := filepath.Join(aliased, "machines.json")
-	result := c.switchboardExit("--log", logPath)
+	result := c.serverExit("--log", logPath)
 	if result.code != 1 || !strings.Contains(result.stderr, logPath) || !strings.Contains(result.stderr, "machines.json") {
 		t.Errorf("--log %s on a fresh install: %d %q, want 1 and a message that names the log and machines.json", logPath, result.code, result.stderr)
 	}
@@ -255,7 +255,7 @@ func TestALogPathThatNamesTheOldMachinesFileBesideACustomLogStopsTheStartAndLeav
 	if err := os.WriteFile(old, []byte(oldBytes), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result := c.switchboardExit("--log", old)
+	result := c.serverExit("--log", old)
 	if result.code != 1 || !strings.Contains(result.stderr, old) {
 		t.Errorf("--log %s: %d %q, want 1 and a message that names it", old, result.code, result.stderr)
 	}
@@ -264,9 +264,9 @@ func TestALogPathThatNamesTheOldMachinesFileBesideACustomLogStopsTheStartAndLeav
 	}
 }
 
-const listeningPrefix = "landline-switchboard: listening on "
+const listeningPrefix = "landline-server: listening on "
 
-func TestUpNeverReportsASwitchboardThatFailedBecauseAValueItPrintedHoldsListeningOn(t *testing.T) {
+func TestUpNeverReportsAServerThatFailedBecauseAValueItPrintedHoldsListeningOn(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(c *configuredHome) []string{
 		"a host label": func(c *configuredHome) []string {
@@ -281,12 +281,12 @@ func TestUpNeverReportsASwitchboardThatFailedBecauseAValueItPrintedHoldsListenin
 			t.Parallel()
 			c := newConfiguredHome(t, "")
 			result := c.landline(append([]string{"server", "up"}, argsOf(c)...)...)
-			if result.code == 0 || strings.Contains(result.stdout, "the switchboard is running") {
-				t.Errorf("up reported a switchboard that cannot open its log: %+v", result)
+			if result.code == 0 || strings.Contains(result.stdout, "the server is running") {
+				t.Errorf("up reported a server that cannot open its log: %+v", result)
 			}
-			for _, line := range strings.Split(c.switchboardOut(), "\n") {
+			for _, line := range strings.Split(c.serverOut(), "\n") {
 				if strings.HasPrefix(line, listeningPrefix) || strings.HasPrefix(line, "listening on") {
-					t.Errorf("a value the person chose began a line of switchboard.out: %q", c.switchboardOut())
+					t.Errorf("a value the person chose began a line of server.out: %q", c.serverOut())
 					break
 				}
 			}
@@ -327,14 +327,14 @@ func TestALogThatIsADanglingLinkOrACaseVariantOfTheFutureMachinesFileStopsTheSta
 				t.Fatal(err)
 			}
 			logPath := logOf(c)
-			result := c.switchboardExit("--log", logPath)
+			result := c.serverExit("--log", logPath)
 			if result.code != 1 || !strings.Contains(result.stderr, logPath) || !strings.Contains(result.stderr, "machines.json") {
 				t.Errorf("--log %s: %d %q, want 1 and a message that names the log and machines.json", logPath, result.code, result.stderr)
 			}
 			if exists(c.dataFile("machines.json")) {
 				t.Errorf("the refused start left machines.json: %q", readFileOrFail(t, c.dataFile("machines.json")))
 			}
-			c.startSwitchboard()
+			c.startServer()
 			if exists(c.dataFile("machines.json")) {
 				t.Errorf("a start with no joined machine made machines.json: %q", readFileOrFail(t, c.dataFile("machines.json")))
 			}
@@ -363,7 +363,7 @@ func checkCarriedOverWithNoDeleteAdvice(t *testing.T, c *configuredHome, said, o
 		t.Errorf("the new machines.json holds %v, want the old file's linux-box carried over", names)
 	}
 	if strings.Contains(strings.ToLower(said), "delete") {
-		t.Errorf("the switchboard advises deleting %s, which holds the only machine: %q", old, said)
+		t.Errorf("the server advises deleting %s, which holds the only machine: %q", old, said)
 	}
 	if readFileOrFail(t, old) != oneOldMachine {
 		t.Errorf("the old machines.json changed")
@@ -373,9 +373,9 @@ func checkCarriedOverWithNoDeleteAdvice(t *testing.T, c *configuredHome, said, o
 func TestAStartWithTheDefaultLogThenACustomLogCarriesOverTheOldMachinesAndNeverAdvisesDeletingThem(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
-	c.startSwitchboard().stop()
+	c.startServer().stop()
 	old, logPath := c.oldMachinesBesideACustomLog()
-	p := c.startSwitchboard("--log", logPath)
+	p := c.startServer("--log", logPath)
 	checkCarriedOverWithNoDeleteAdvice(t, c, p.stderr.String(), old)
 }
 
@@ -384,7 +384,7 @@ func TestANewMachinesFileHoldingAnEmptyListMeansNoMachineIsJoinedAndTheOldFileIs
 	c := newConfiguredHome(t, "")
 	c.writeDataFile("machines.json", "[]\n")
 	old, logPath := c.oldMachinesBesideACustomLog()
-	c.startSwitchboard("--log", logPath)
+	c.startServer("--log", logPath)
 	if names := machineNames(t, c.dataFile("machines.json")); len(names) != 0 {
 		t.Errorf("the new machines.json held an empty list and now holds %v from the old file", names)
 	}
@@ -397,7 +397,7 @@ func TestARestartAfterRevokeAllWithTheSameCustomLogDoesNotRestoreTheOldMachines(
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	_, logPath := c.oldMachinesBesideACustomLog()
-	first := c.startSwitchboard("--log", logPath)
+	first := c.startServer("--log", logPath)
 	if names := machineNames(t, c.dataFile("machines.json")); len(names) != 1 {
 		t.Fatalf("the first start did not carry over the old machine: %v", names)
 	}
@@ -406,35 +406,35 @@ func TestARestartAfterRevokeAllWithTheSameCustomLogDoesNotRestoreTheOldMachines(
 		t.Fatalf("revoke --all left %v", names)
 	}
 	first.stop()
-	c.startSwitchboard("--log", logPath)
+	c.startServer("--log", logPath)
 	if names := machineNames(t, c.dataFile("machines.json")); len(names) != 0 {
 		t.Errorf("a restart with the same custom log brought back %v after revoke --all", names)
 	}
 }
 
-func TestTheLockFileHoldsTheRunningSwitchboardsProcessIDAndNothingElse(t *testing.T) {
+func TestTheLockFileHoldsTheRunningServersProcessIDAndNothingElse(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	c.mustLandline("server", "up")
-	pid := strings.TrimSpace(readFileOrFail(t, c.dataFile("switchboard.pid")))
-	if got := readFileOrFail(t, c.dataFile("switchboard.lock")); got != pid {
-		t.Errorf("switchboard.lock holds %q, want the process id %s in decimal and nothing else", got, pid)
+	pid := strings.TrimSpace(readFileOrFail(t, c.dataFile("server.pid")))
+	if got := readFileOrFail(t, c.dataFile("server.lock")); got != pid {
+		t.Errorf("server.lock holds %q, want the process id %s in decimal and nothing else", got, pid)
 	}
 }
 
-func TestRotateSecretNeverSignalsAProcessNamedByAStalePidFileWhoseCommandLineMentionsTheSwitchboard(t *testing.T) {
+func TestRotateSecretNeverSignalsAProcessNamedByAStalePidFileWhoseCommandLineMentionsTheServer(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
-	stranger, ended := startIdleProcess(t, filepath.Join(t.TempDir(), switchboardName))
-	c.writeDataFile("switchboard.pid", strconv.Itoa(stranger.Process.Pid))
+	stranger, ended := startIdleProcess(t, filepath.Join(t.TempDir(), serverName))
+	c.writeDataFile("server.pid", strconv.Itoa(stranger.Process.Pid))
 	c.landline("server", "rotate-secret")
 	select {
 	case <-ended:
-		t.Errorf("rotate-secret stopped process %d, which only a stale switchboard.pid named and no lock held", stranger.Process.Pid)
+		t.Errorf("rotate-secret stopped process %d, which only a stale server.pid named and no lock held", stranger.Process.Pid)
 	case <-time.After(500 * time.Millisecond):
 	}
 }
 
-func saysNoSwitchboardRuns(status string) bool {
-	return strings.Contains(status, "no switchboard") && !strings.Contains(status, "started by landline server up")
+func saysNoServerRuns(status string) bool {
+	return strings.Contains(status, "no server") && !strings.Contains(status, "started by landline server up")
 }

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestTheSwitchboardRefusesEverySignedRequestTimedUpToFiveSecondsAfterItsStartSecondWhateverTheWindow(t *testing.T) {
+func TestTheServerRefusesEverySignedRequestTimedUpToFiveSecondsAfterItsStartSecondWhateverTheWindow(t *testing.T) {
 	for _, window := range []time.Duration{time.Second, 5 * time.Second} {
 		t.Run(window.String(), func(t *testing.T) {
 			h := startWith(t, func(cfg *Config) { cfg.SignatureWindow = window })

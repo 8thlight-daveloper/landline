@@ -97,6 +97,6 @@ func TestANameThatResolvesToSeveralAddressesBindsTheFirstOneTheResolverReturnsEv
 	defer listener.Close()
 	bound := listener.Addr().(*net.TCPAddr).IP
 	if !bound.Equal(resolved[0]) {
-		t.Errorf("%s resolves to %v in that order, and the switchboard bound %v, not the first address", dualStackName, resolved, bound)
+		t.Errorf("%s resolves to %v in that order, and the server bound %v, not the first address", dualStackName, resolved, bound)
 	}
 }

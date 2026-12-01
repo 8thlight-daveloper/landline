@@ -4,7 +4,7 @@ Status: draft, awaiting approval. Written for
 [ADR 0200](../../../docs/decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md).
 Component: `machine/registry`. Issue: none yet.
 
-Holds the invites and the machines of a switchboard as one value, counts failed redeems, and checks a machine's signed
+Holds the invites and the machines of a server as one value, counts failed redeems, and checks a machine's signed
 request against a time it is given. Every call takes the value and returns a new one. Nothing is stored.
 
 ## Interface
@@ -73,10 +73,10 @@ errors are in `internal/model/errors.go`.
   or `model.ErrBeforeStart`. The signature must verify, and a missing or short one does not, or `model.ErrBadSignature`.
   No remembered signature that equals it may have an `Until` after `now`, or `model.ErrReplayed`.
 - The start period is every time not later than `started.Unix() + 5`, whatever `window` is. 5 seconds is the largest
-  window the switchboard takes, so a time that the process before a restart could have accepted, from a machine whose
-  clock agrees with its own or runs ahead, falls in the period. The rule reads `request.Time` and never `now`, so a time
-  in the period is refused however late it arrives, and a time after it is not refused however early it arrives. The sum
-  is exact for every `int64`, so a `started.Unix()` within 5 of `math.MaxInt64` puts every time in the period.
+  window the server takes, so a time that the process before a restart could have accepted, from a machine whose clock
+  agrees with its own or runs ahead, falls in the period. The rule reads `request.Time` and never `now`, so a time in
+  the period is refused however late it arrives, and a time after it is not refused however early it arrives. The sum is
+  exact for every `int64`, so a `started.Unix()` within 5 of `math.MaxInt64` puts every time in the period.
 - Inside the window, the call runs exactly one Ed25519 verify of the signed text before it returns, whatever it returns.
   For an active machine whose stored key is 32 bytes, it verifies against that key. For a name that is not active, and
   for a stored key that is not 32 bytes, it verifies against a fixed 32-byte dummy key and treats the result as a
@@ -90,9 +90,8 @@ errors are in `internal/model/errors.go`.
   where `window` counts whole seconds. That is the first moment a copy can no longer pass the window check, so a copy is
   refused as long as it could be accepted and never after. On any error it returns the value it was given.
 - With a time inside the window, a pending machine, a revoked machine, and a name that never existed are all
-  `model.ErrUnknownMachine`, and that error comes before `model.ErrBeforeStart`. The switchboard answers every error
-  inside the window with the same `401` and message, so the order decides only which error the caller of the component
-  sees.
+  `model.ErrUnknownMachine`, and that error comes before `model.ErrBeforeStart`. The server answers every error inside
+  the window with the same `401` and message, so the order decides only which error the caller of the component sees.
 - A stored key that is not 32 bytes never verifies, so the result is `model.ErrBadSignature`. A time so far from `now`
   that the difference would not fit in an `int64` is a `*model.ClockSkewError`, whatever the signs of the two, and
   `now.Unix()` may be any `int64`. Its `Seconds` is `math.MaxInt64` when `request.Time` is ahead of `now` and
@@ -127,12 +126,12 @@ None. It reads no clock, random source, file, or environment. It **returns a cha
 
 ## Not covered
 
-- The length and the encoding of the nonce, which the switchboard checks before it calls the component.
+- The length and the encoding of the nonce, which the server checks before it calls the component.
 - A lifetime or a window of zero or less.
 - Duplicate names in a value passed in. The registry never creates one.
 - A `random` slice, a key, or a signature that is nil and not empty, beyond the length rules above.
 - The order of `Seen`, which a caller does not read.
-- How the switchboard turns an error into a status code, which the acceptance tests cover.
+- How the server turns an error into a status code, which the acceptance tests cover.
 - That the dummy verify runs. The component returns the same value with or without it, and a test that compares timings
   would be flaky, so no test checks it. A reviewer checks it in the code.
 
@@ -263,8 +262,8 @@ and not at the end also passes, because the contract does not fix the order.
 - The keys come from `ed25519.NewKeyFromSeed` on a seed of 32 equal bytes. They belong to no machine.
 - The time 2026-11-19T12:00:00Z is invented. The 5 minute lifetime and the 5 second window are the defaults in
   [ADR 0200](../../../docs/decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md).
-  Most tests use a 60 second window. The component takes any window it is given, and the switchboard keeps it from 1 to
-  5 seconds, so the start period tests also use windows of 1 and 5 seconds.
+  Most tests use a 60 second window. The component takes any window it is given, and the server keeps it from 1 to 5
+  seconds, so the start period tests also use windows of 1 and 5 seconds.
 - The 5 second start period and the clock that runs 1 to 5 seconds ahead come from the amendment of 2026-11-24 to ADR
   0200, which names the replay it closes.
 - The code vectors come from the rule `alphabet[byte mod 31]` of this contract. For example the bytes 0 to 7 give

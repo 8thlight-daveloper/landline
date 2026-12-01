@@ -83,7 +83,7 @@ weigh the marker. They do show that a label alone cannot be counted on to stop a
   sees there when a hook adds context.
 - Each Claude test ran once, on Sonnet. Opus and other models are not tested.
 - The hooks came from a settings file and printed fixed text. No test ran through Landline end to end: no send, no
-  switchboard, no `landline-mcp`, no hook that Landline installed.
+  server, no `landline-mcp`, no hook that Landline installed.
 - The Claude tests used one tool call at a time. Parallel tool calls, a subagent's tool calls, and a tool that runs for
   minutes are not tested.
 - Landline's Codex adapter today runs `codex queue` against a CLI session. The tests steered only a thread that the same
@@ -114,8 +114,8 @@ These came up in discussion. They are proposed and wait for a record.
 ### How the sender asks
 
 A `mode` field on `POST /v1/send` and on `landline_send`, `queue` by default, or `steer`. A `fallback` field that takes
-`queue`, absent by default. Each adapter states its modes, as 0250 says, and the switchboard learns them at
-registration, so it refuses a steer to an agent that cannot take one before it sends anything.
+`queue`, absent by default. Each adapter states its modes, as 0250 says, and the server learns them at registration, so
+it refuses a steer to an agent that cannot take one before it sends anything.
 
 A proposed order of checks, each with its outcome. The fallback applies only where the list says so.
 
@@ -144,8 +144,8 @@ Rules considered before that direction, kept for the record that settles the hie
   [0210](../decisions/0210-the-landline-skill-ships-in-the-binary-and-refuses-what-it-does-not-know.md) names its peers.
 - **Any agent in the same project.** The project is a claim, so this proves nothing.
 
-Whatever proves the parent, an id alone is not enough. The switchboard draws 4 hexadecimal characters for a registration
-by seed, and a restarted process gets a new one. Once the switchboard forgets an agent, its id may be issued again
+Whatever proves the parent, an id alone is not enough. The server draws 4 hexadecimal characters for a registration by
+seed, and a restarted process gets a new one. Once the server forgets an agent, its id may be issued again
 ([0160](../decisions/0160-an-agent-has-an-id-a-project-and-a-task.md)). A registration by id can also choose any valid
 id of 1 to 32 characters, and it replaces an earlier registration of that id, with a new token
 (`docs/reference/delivery-protocol.md`). So a parent link would have to bind to the parent's registration and not only
@@ -154,7 +154,7 @@ inherit it. When a registration is replaced, the outcome depends on how far its 
 hook or sent to the harness loses its authority and resolves as `refused`, provided the take or send and the check of
 authority are one atomic step. A steer already taken, written, or sent cannot be called back, and replacement cannot
 prove it did not land: it keeps the outcome it reaches, `steered` or `uncertain`. The exact design is for a record. How
-the switchboard tells one registration from a later one with the same id is part of what a record settles.
+the server tells one registration from a later one with the same id is part of what a record settles.
 
 ### What the sender is told
 
@@ -165,7 +165,7 @@ the harness; for Codex, that `codex queue` returned 0; for opencode, that `openc
 ([0270](../decisions/0270-one-landline-mcp-holds-an-agent-for-each-opencode-session.md)); for a plugin, that the plugin
 reported the harness took the text. A steer can resolve later, so it has more outcomes. The fallback is itself a `queue`
 delivery, and a `queue` delivery can fail: the recipient refuses it, or no report comes back in time, so whether it
-arrived is unknown, and it may still arrive later, while the switchboard has recorded it in the log
+arrived is unknown, and it may still arrive later, while the server has recorded it in the log
 (`docs/reference/delivery-protocol.md`, `docs/reference/bridge-protocol.md`). How a failed or uncertain fallback is
 reported, and whether it may be retried, is unresolved. A retry after no report could deliver the text twice, so an
 uncertain fallback is not safe to retry by default.
@@ -194,7 +194,7 @@ protocol has no such report, and Landline has no inbox
 ([0070](../decisions/0070-delivery-is-a-push-to-a-connected-agent-with-no-inbox.md)), so a sender that has disconnected
 by then cannot receive one. Options, none chosen: the send waits for the steer to resolve, up to a time limit, and
 returns `pending` only when the limit passes; the report goes to the sender only while it is connected and is otherwise
-dropped; the final outcome is always written to the switchboard's log, `GET /v1/log`, so a person can see it whatever
+dropped; the final outcome is always written to the server's log, `GET /v1/log`, so a person can see it whatever
 happened to the sender. A record settles this, and an inbox for reports would need a record that revisits 0070. A
 fallback to `queue` after an `uncertain` outcome could deliver the text twice, so a fallback is allowed only when
 Landline knows the steer did not land.
@@ -205,10 +205,10 @@ Landline knows the steer did not land.
   never sees the recipient's turn ids. If the adapter steers whatever turn is current when it acts, a correction meant
   for turn A can land in turn B when A ends and B starts between the send and the adapter's lookup. Codex's check of
   `expectedTurnId` catches only a change after the lookup, not before it. Options, none chosen:
-  - The steer targets the turn that was in progress when the switchboard accepted the send. The adapter would need each
+  - The steer targets the turn that was in progress when the server accepted the send. The adapter would need each
     turn's start time, for example from the app server's `turn/started` events, and would refuse a steer whose send came
     before the current turn began. Nothing has tested that the adapter can learn this. It also compares two clocks: the
-    switchboard's, which stamps the send, and the recipient machine's, which stamps the turn start. Those are different
+    server's, which stamps the send, and the recipient machine's, which stamps the turn start. Those are different
     machines when the recipient joined from another Mac, and wall clocks differ and jump. Ordering a send against a turn
     across machines is unresolved. It needs either a shared ordering, such as a sequence number or turn id that both
     sides see, or a stated and tested assumption about clock agreement, with what happens when it fails.
@@ -272,13 +272,13 @@ The hook and the MCP process need a local way to talk. Two options:
   The MCP process learns the steer was taken by watching for the file to go.
 
 **The local path has a threat boundary that a record must state.** Any process that runs as the same operating system
-user can read the switchboard secret and register any agent
+user can read the server secret and register any agent
 ([0060](../decisions/0060-agents-register-themselves-with-a-handle-and-attributes.md)). The same holds for this path: a
 same-user process could write a pending steer into the file or socket, or answer the hook in place of `landline-mcp`,
 and a folder only the user can enter does not stop it. A record must say what the hook and `landline-mcp` each prove to
 the other, whether a steer's text and sender stamp are protected from change between the two (for example, signed by the
-switchboard and checked by the hook), and what the path does not protect against. Under 0060 the honest boundary may be
-the operating system user, with agents that must be kept apart run as separate users. The sender stamp and marker of
+server and checked by the hook), and what the path does not protect against. Under 0060 the honest boundary may be the
+operating system user, with agents that must be kept apart run as separate users. The sender stamp and marker of
 [0020](../decisions/0020-messages-carry-no-user-authority.md) must reach the model unchanged either way.
 
 The hook is installed for every Claude session the person runs. It acts only for a session with a pending steer, and
@@ -334,9 +334,9 @@ Other points:
    folder, under the gates in `.threnos/config.toml`. An independent reviewer approves each, recorded with
    `nix run .#approve`, as `.agents/rules/regenerative.md` and `AGENTS.md` require. The records check fails until each
    is covered.
-1. **Builds:** the switchboard learns each adapter's modes and refuses an unsupported steer. The Codex adapter gains a
-   steer path, once tests show how a Landline-managed Codex session can be steered. The Claude hook and its pending
-   store. The pi plugin, if its test passes.
+1. **Builds:** the server learns each adapter's modes and refuses an unsupported steer. The Codex adapter gains a steer
+   path, once tests show how a Landline-managed Codex session can be steered. The Claude hook and its pending store. The
+   pi plugin, if its test passes.
 
 ## Choices for a person
 

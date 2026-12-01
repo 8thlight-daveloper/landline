@@ -23,14 +23,14 @@ type refusalReason struct {
 var (
 	unreadableHeaderRefusal = refusalReason{"the signature header cannot be read", "unreadable"}
 	unknownNameRefusal      = refusalReason{"no active machine has that name", "unknown"}
-	startPeriodRefusal      = refusalReason{"it signed before the switchboard's start period ended", "start"}
+	startPeriodRefusal      = refusalReason{"it signed before the server's start period ended", "start"}
 	badSignatureRefusal     = refusalReason{"the signature does not match its key", "mismatch"}
 	replayedRefusal         = refusalReason{"the signature was already used", "replayed"}
 )
 
 func clockReason(skew *model.ClockSkewError) refusalReason {
 	if skew.Seconds > 0 {
-		return refusalReason{fmt.Sprintf("its clock is %d seconds ahead of the switchboard's", skew.Seconds), "ahead"}
+		return refusalReason{fmt.Sprintf("its clock is %d seconds ahead of the server's", skew.Seconds), "ahead"}
 	}
 	seconds := skew.Seconds
 	if seconds != math.MinInt64 {
@@ -38,7 +38,7 @@ func clockReason(skew *model.ClockSkewError) refusalReason {
 	} else {
 		seconds = math.MaxInt64
 	}
-	return refusalReason{fmt.Sprintf("its clock is %d seconds behind the switchboard's", seconds), "behind"}
+	return refusalReason{fmt.Sprintf("its clock is %d seconds behind the server's", seconds), "behind"}
 }
 
 func reasonFor(err error) (refusalReason, bool) {

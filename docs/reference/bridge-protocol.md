@@ -2,8 +2,8 @@
 
 The messages between a harness plugin and `landline-mcp` that
 [0260](../decisions/0260-landline-mcp-also-speaks-a-bridge-protocol-to-harness-plugins.md) names. The delivery rules
-they carry are in [0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md). The switchboard
-side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
+they carry are in [0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md). The server side
+is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 ## Starting the process
 
@@ -24,7 +24,7 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 - JSON-RPC 2.0. Each message is one line of JSON ending in `\n`, on the process's standard input (plugin to process) and
   standard output (process to plugin). A line holds no other newline.
 - Requests carry an `id`, and every request gets exactly one response. Notifications carry no `id` and get none.
-- A params object with an unknown field is refused with `-32602`, as the switchboard refuses an unknown body field with
+- A params object with an unknown field is refused with `-32602`, as the server refuses an unknown body field with
   `400`. `hello` checks `bridge` first (below).
 
 ## Choosing the protocol
@@ -44,18 +44,18 @@ side is unchanged and is in [delivery-protocol.md](delivery-protocol.md).
 
 ## Errors
 
-| Code     | When                                                                                                                                                                                |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-32700` | A line that is not JSON                                                                                                                                                             |
-| `-32600` | A batch, a `landline/hello` after one that succeeded, or a bridge request under `--as` or `LANDLINE_AS`                                                                             |
-| `-32601` | An unknown method                                                                                                                                                                   |
-| `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not                                                                                     |
-| `-32002` | `landline/send`, `landline/agents`, `landline/status`, or `landline/report` before a `hello` succeeded. The message is `this session has not reached the Landline switchboard yet`  |
-| `-32003` | The switchboard refused the call. `message` holds the switchboard's error text and the client's ` (<status>)`                                                                       |
-| `-32004` | The switchboard could not be reached. `message` says why                                                                                                                            |
-| `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix                                                                                   |
-| `-32006` | A report for a delivery that is not waiting for one: unknown, already reported, given up on, or dropped                                                                             |
-| `-32007` | Registering failed on this machine before any call to the switchboard, such as a config file that cannot be read or a missing machine key. `message` holds the problem. Not retried |
+| Code     | When                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-32700` | A line that is not JSON                                                                                                                                                        |
+| `-32600` | A batch, a `landline/hello` after one that succeeded, or a bridge request under `--as` or `LANDLINE_AS`                                                                        |
+| `-32601` | An unknown method                                                                                                                                                              |
+| `-32602` | Missing, unknown, or wrongly typed params, or a retried `hello` that changes a param it may not                                                                                |
+| `-32002` | `landline/send`, `landline/agents`, `landline/status`, or `landline/report` before a `hello` succeeded. The message is `this session has not reached the Landline server yet`  |
+| `-32003` | The server refused the call. `message` holds the server's error text and the client's ` (<status>)`                                                                            |
+| `-32004` | The server could not be reached. `message` says why                                                                                                                            |
+| `-32005` | A `bridge` version the process does not speak. `message` names the versions it speaks and the fix                                                                              |
+| `-32006` | A report for a delivery that is not waiting for one: unknown, already reported, given up on, or dropped                                                                        |
+| `-32007` | Registering failed on this machine before any call to the server, such as a config file that cannot be read or a missing machine key. `message` holds the problem. Not retried |
 
 ## `landline/describe`
 
@@ -91,8 +91,8 @@ stream. The result comes before any `landline/delivery` or `landline/registered`
   `bridge`, or one that is not an integer, gets `-32602`.
 - `folder` must be an absolute path to a folder that exists, or `hello` gets `-32602`.
 - The process runs git in `folder`, or in its own working folder when `folder` is absent, for the branch, the worktree,
-  and the project. It sends the switchboard only base names: the folder's, as `folder` and as the registration seed, and
-  the worktree's, as `worktree`. A `project` in `hello` wins over the derived one.
+  and the project. It sends the server only base names: the folder's, as `folder` and as the registration seed, and the
+  worktree's, as `worktree`. A `project` in `hello` wins over the derived one.
 - When `hello` fails with `-32004`, the plugin sends it again after 1 second, then after twice the last wait, up to 30
   seconds, until it succeeds or the session ends. Any other failure, including `-32007`, is shown and not retried.
 - When the registration succeeded and a later step failed, the process keeps the id, and a retry does not register
@@ -138,8 +138,8 @@ Each delivery has 15 seconds from the moment the process reads it from the strea
   before it sends the next delivery. After those 30 seconds in all, it writes the notice
   `the plugin has not reported delivery <id> for <wait>` and goes on. `<wait>` is twice the limit as a Go duration,
   `30s` by default.
-- When the switchboard's wait is shorter than these limits, it refuses a late report with `404`. The process writes the
-  notice `the switchboard refused the report for delivery <id>: <its error text>`, and the sender sees
+- When the server's wait is shorter than these limits, it refuses a late report with `404`. The process writes the
+  notice `the server refused the report for delivery <id>: <its error text>`, and the sender sees
   `<id> sent no delivery report within <wait>. The message is in the log`.
 - When the stream ends, the process sends none of the deliveries it still holds from that stream, and reports each one
   as failed with `the stream ended before delivery`. A `404` for such a report means its sender already had
@@ -168,11 +168,11 @@ the process gave up on also frees the process to send the next delivery.
 
 ## `landline/registered`
 
-A notification from the process when the agent id changes, which happens when the switchboard has forgotten the agent
-and the process registers again with the claims and `session` of the last successful `hello`. A `401` during a retried
-`hello`, before any `hello` succeeded, uses that `hello`'s claims, and the new id goes in its result instead. The params
-are `id`, the new agent id. The switchboard forgets an agent only after its stream has ended, so every delivery of the
-old id was already handled by the rule for a stream that ends.
+A notification from the process when the agent id changes, which happens when the server has forgotten the agent and the
+process registers again with the claims and `session` of the last successful `hello`. A `401` during a retried `hello`,
+before any `hello` succeeded, uses that `hello`'s claims, and the new id goes in its result instead. The params are
+`id`, the new agent id. The server forgets an agent only after its stream has ended, so every delivery of the old id was
+already handled by the rule for a stream that ends.
 
 ```json
 {"jsonrpc":"2.0","method":"landline/registered","params":{"id":"c04e"}}
@@ -182,7 +182,7 @@ old id was already handled by the rule for a stream that ends.
 
 Params are `to`, `body`, and optional `thread`, `kind`, and `in_reply_to`, with the meanings of `SendBody` in
 [delivery-protocol.md](delivery-protocol.md). The result is `SendResponse`: `id`, `seq`, and `recipients`. A refusal is
-`-32003` with the switchboard's text and the status, such as `a3f9 is not connected (409)`.
+`-32003` with the server's text and the status, such as `a3f9 is not connected (409)`.
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"landline/send","params":{"to":"b7c1","body":"Thanks, merging now.","kind":"reply","in_reply_to":"m-9c2e"}}

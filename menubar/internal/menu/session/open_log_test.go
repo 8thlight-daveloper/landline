@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const openLogFailure = "Failed: could not open the switchboard log"
+const openLogFailure = "Failed: could not open the server log"
 
 type fakeOpener struct {
 	opened []string
@@ -20,14 +20,14 @@ func (f *fakeOpener) Open(path string) error {
 	return f.err
 }
 
-func TestTheLogIsSwitchboardOutInTheDataFolderUnderHome(t *testing.T) {
+func TestTheLogIsServerOutInTheDataFolderUnderHome(t *testing.T) {
 	home := filepath.Join("/", "Users", "alpha")
-	if got, want := LogPath(home), filepath.Join(home, ".local", "share", "landline", "switchboard.out"); got != want {
+	if got, want := LogPath(home), filepath.Join(home, ".local", "share", "landline", "server.out"); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
-func TestOpenLogIsEnabledInTheMenuOnlyWhenThePollFoundTheLogOnALocalSwitchboard(t *testing.T) {
+func TestOpenLogIsEnabledInTheMenuOnlyWhenThePollFoundTheLogOnALocalServer(t *testing.T) {
 	cases := map[string]struct {
 		address   string
 		logExists bool
@@ -51,8 +51,8 @@ func TestOpenLogAsksTheOpenerForThePathAndLeavesTheFirstLineAloneWhenItWorks(t *
 	up := Observed{Reachable: true, LandlineFound: true, LogExists: true}
 	s.Apply(up)
 	opener := &fakeOpener{}
-	s.OpenLog(opener, "/home/alpha/switchboard.out")
-	if len(opener.opened) != 1 || opener.opened[0] != "/home/alpha/switchboard.out" {
+	s.OpenLog(opener, "/home/alpha/server.out")
+	if len(opener.opened) != 1 || opener.opened[0] != "/home/alpha/server.out" {
 		t.Fatalf("opened %q", opener.opened)
 	}
 	if got := firstLine(s); got != "Running at http://127.0.0.1:8787" {
@@ -64,7 +64,7 @@ func TestAFailedOpenShowsTheFailureOnTheFirstLineUntilTheNextSuccessfulPoll(t *t
 	s := newSession()
 	up := Observed{Reachable: true, LandlineFound: true, LogExists: true}
 	s.Apply(up)
-	s.OpenLog(&fakeOpener{err: errors.New("no application")}, "/home/alpha/switchboard.out")
+	s.OpenLog(&fakeOpener{err: errors.New("no application")}, "/home/alpha/server.out")
 	if got := firstLine(s); got != openLogFailure {
 		t.Fatalf("right after the failure: %q", got)
 	}
@@ -81,7 +81,7 @@ func TestAFailedOpenShowsTheFailureOnTheFirstLineUntilTheNextSuccessfulPoll(t *t
 func TestAFailedOpenNeverShowsTheErrorTheOpenerReturned(t *testing.T) {
 	s := newSession()
 	s.Apply(Observed{Reachable: true, LandlineFound: true, LogExists: true})
-	s.OpenLog(&fakeOpener{err: errors.New("LSApplicationNotFound /Users/alpha")}, "/Users/alpha/switchboard.out")
+	s.OpenLog(&fakeOpener{err: errors.New("LSApplicationNotFound /Users/alpha")}, "/Users/alpha/server.out")
 	if text := s.Menu().Text(); strings.Contains(text, "LSApplicationNotFound") || strings.Contains(text, "/Users/alpha") {
 		t.Fatalf("the failure shows the opener's error:\n%s", text)
 	}
@@ -89,7 +89,7 @@ func TestAFailedOpenNeverShowsTheErrorTheOpenerReturned(t *testing.T) {
 
 func TestTheLogExistsOnlyWhenThePathIsAFileAndNotWhenItIsAFolderOrMissing(t *testing.T) {
 	folder := t.TempDir()
-	file := filepath.Join(folder, "switchboard.out")
+	file := filepath.Join(folder, "server.out")
 	if LogExists(file) {
 		t.Error("a missing path exists")
 	}
@@ -99,11 +99,11 @@ func TestTheLogExistsOnlyWhenThePathIsAFileAndNotWhenItIsAFolderOrMissing(t *tes
 	if !LogExists(file) {
 		t.Error("a file does not exist")
 	}
-	directory := filepath.Join(folder, "other", "switchboard.out")
+	directory := filepath.Join(folder, "other", "server.out")
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if LogExists(directory) {
-		t.Error("a folder named switchboard.out exists as a log")
+		t.Error("a folder named server.out exists as a log")
 	}
 }

@@ -11,47 +11,46 @@ approvals:
     branch did not change the unit.
 - gate: contracts
   unit: contracts/bridge/server
-  hash: sha256:4bdc64f1d8b3f550a3e2b6913bdcd09d4f2de46a48d7e8b2fd078154c003abf0
+  hash: sha256:bcdec986c9cb15c5013e7c589798c26bd98d8fe3d696d9179835e8d91ad7cda6
   approver:
     kind: agent
     harness: claude-code
-    session: e4cec27a-c3ce-4e6e-abfa-a3e0453e2eb9
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: 781bb773-f279-46f1-af55-190bdc277114
-  date: 2026-11-29
-  note: Challenge reason text changed to match ADR 0280 by a separate test author,
-    reviewed by a fresh session.
+    session: aafdde33fc9abafde
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.
 - gate: contracts
   unit: contracts/delivery/runner
-  hash: sha256:1479895db8ee3683e5f7e583eb504e9d1b4091849d19a2688b47842b813a8f4d
+  hash: sha256:7ba47927a5815de980d1ccd671b17a862cf9b76b8f36bacd44ceaaee5b6c341a
   approver:
     kind: agent
     harness: claude-code
-    session: 89b8d69d-b3aa-42a2-ac88-eafe5b356806
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-28
-  note: Re-approval after the builder removed the build-tag lines only.
+    session: aafdde33fc9abafde
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.
 - gate: contracts
   unit: contracts/machine/registry
-  hash: sha256:9f78b37be86acc237163e2b884330845c41d9b0cc50084f6f9627b2227d0e6cf
+  hash: sha256:597d1fac660ddff78a604e3477d553fab2fa22d2801b2de97aa58d13f0330130
   approver:
     kind: agent
     harness: claude-code
-    session: cd739941-3b78-4d04-a8d7-5c61633fe34d
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: 781bb773-f279-46f1-af55-190bdc277114
-  date: 2026-11-24
-  note: 'Approved by the fourteenth review of ADR 0200 on rotate-secret-command, the
-    last of a chain: full reviews through the ninth (Codex and Claude), then targeted
-    reviews ten to fourteen (Claude). Each round''s findings were fixed by a separate
-    test author and builder.'
+    session: aafdde33fc9abafde
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.
 - gate: contracts
   unit: contracts/message/router
   hash: sha256:ea778d9d904a29bf788d917c2cfe6939728ad3c32d7c2008d8bd587fda4030d1
@@ -89,44 +88,43 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:655ad60ed7a62901091ae55cc0ccbc0e8aa73b798a3283ff43d53091784413ae
+  hash: sha256:50424539d3f7808629558a4e21e3086c1214ffa66350fe3ac21f79180b5ec7d1
   approver:
     kind: agent
     harness: claude-code
-    session: a024ce59-80f8-4a9e-8b2f-1835307c0b81
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: a24cf45260de78f6c
-  date: 2026-11-29
-  note: Acceptance tests for ADR 0290, written by a separate test author and approved
-    by a fresh reviewer in round 2.
+    session: aafdde33fc9abafde
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.
 - gate: architecture
   unit: architecture.yaml
-  hash: sha256:dceb70d53c76cdcafcdae85c00f032f8c2cfd9f799709e004f0283d123e72fb7
+  hash: sha256:5e328fb9f4dac6d5e1ed5cd002a018b1240949057072c29f5903f0aa3f9989ce
   approver:
     kind: agent
     harness: claude-code
-    session: 33150534-c814-4b4b-93bb-02cfec9fd325
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-28
-  note: 'Fifth review: wake/opencode at position 2, no dependencies, driver; 0270
-    affects line and components.md row and file-access paragraph agree.'
+    session: a00bac3a765690a34
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.
 - gate: model
   unit: internal/model
-  hash: sha256:3fed07f620ecfcc2b96e0b70a971a0f05ba79b32d71329b09fda867ce2de8f8b
+  hash: sha256:cb7d23a7d95e3ba78188b85cac8a02f35311f620636b977ba33085b61f3b8e21
   approver:
     kind: agent
     harness: claude-code
-    session: 12bb23e9-ae6e-470f-a348-7b5ed7669585
+    session: a0597b245e286a972
   author:
     kind: agent
     harness: claude-code
-    session: 65a133f2-d366-40ed-9a43-b537f75bf07a
-  date: 2026-11-27
-  note: Approved by 534b's targeted review on 2026-11-27, after rejections by Codex
-    d8e4 and b28e whose findings were fixed. Adds bridge/server per ADR 0260 and delivery/runner
-    and protocol/selector per ADR 0250.
+    session: a00bac3a765690a34
+  date: 2026-11-30
+  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
+    session.

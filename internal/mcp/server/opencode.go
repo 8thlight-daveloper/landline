@@ -170,12 +170,12 @@ func (m *opencodeMode) open(id string, held *heldAgent) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	held.cancel = cancel
 	deliveries := runner.New(runner.Options{
-		Switchboard: hub,
-		Handle:      m.handler(id, held),
-		Gone:        m.options.Gone,
-		Backoff:     m.options.Backoff,
-		Sleep:       m.options.Sleep,
-		Notify:      m.notify,
+		Server:  hub,
+		Handle:  m.handler(id, held),
+		Gone:    m.options.Gone,
+		Backoff: m.options.Backoff,
+		Sleep:   m.options.Sleep,
+		Notify:  m.notify,
 	})
 	go deliveries.Run(ctx)
 }

@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	MCPBinaryName         = "landline-mcp"
-	SwitchboardBinaryName = "landline-switchboard"
+	MCPBinaryName    = "landline-mcp"
+	ServerBinaryName = "landline-server"
 )
 
 func findBinary(name string) (string, error) {

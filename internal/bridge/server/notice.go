@@ -27,7 +27,7 @@ func (s *Server) noticeIgnored() {
 }
 
 func (s *Server) noticeRefusedReport(id string, err error) {
-	s.notice("the switchboard refused the report for delivery " + clean(id) + ": " + clean(err.Error()))
+	s.notice("the server refused the report for delivery " + clean(id) + ": " + clean(err.Error()))
 }
 
 func (s *Server) noticeGaveUp(id string, wait time.Duration) {

@@ -7,7 +7,7 @@ import (
 	"github.com/8thlight-daveloper/landline/menubar/internal/hubclient"
 )
 
-const noCredentialBody = "there is no switchboard credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
+const noCredentialBody = "there is no server credential. Run landline server join <host:port> --code <code>, or set LANDLINE_SECRET"
 
 type fakeNotifier struct{ shown []Notification }
 
@@ -21,12 +21,12 @@ func notifying() (*Session, *fakeNotifier) {
 
 func TestAPollThatEndsInAPersistentRefusalShowsTheNotificationThroughTheInjectedNotifier(t *testing.T) {
 	s, fake := notifying()
-	s.Apply(refusedPoll(switchboardA, keyOne))
-	s.Apply(refusedPoll(switchboardA, keyOne))
+	s.Apply(refusedPoll(serverA, keyOne))
+	s.Apply(refusedPoll(serverA, keyOne))
 	if len(fake.shown) != 1 || fake.shown[0] != (Notification{Title: "Landline", Body: refusedBody}) {
 		t.Fatalf("%q", fake.shown)
 	}
-	if got := firstLine(s); got != "the switchboard refused this machine's key" {
+	if got := firstLine(s); got != "the server refused this machine's key" {
 		t.Fatalf("the notice line changed: %q", got)
 	}
 }
@@ -50,7 +50,7 @@ func TestObserveTakesTheReasonAndTheClockDifferenceFromTheKeyRefusal(t *testing.
 
 func TestAMenuActionThatFailsWithNoCredentialShowsTheFullNoCredentialMessageEachTime(t *testing.T) {
 	s, fake := notifying()
-	s.Apply(Observed{Address: switchboardA, NoCredential: true, LandlineFound: true})
+	s.Apply(Observed{Address: serverA, NoCredential: true, LandlineFound: true})
 	s.NotifyFailure("Failed: exit status 1")
 	s.NotifyFailure("Failed: exit status 1")
 	want := Notification{Title: "Landline", Body: noCredentialBody}
@@ -61,9 +61,9 @@ func TestAMenuActionThatFailsWithNoCredentialShowsTheFullNoCredentialMessageEach
 
 func TestPollingWithNoCredentialAndAFailureWhileACredentialExistsShowNoNotification(t *testing.T) {
 	s, fake := notifying()
-	s.Apply(Observed{Address: switchboardA, NoCredential: true, LandlineFound: true})
-	s.Apply(Observed{Address: switchboardA, NoCredential: true, LandlineFound: true})
-	s.Apply(unreachablePoll(switchboardA, keyOne))
+	s.Apply(Observed{Address: serverA, NoCredential: true, LandlineFound: true})
+	s.Apply(Observed{Address: serverA, NoCredential: true, LandlineFound: true})
+	s.Apply(unreachablePoll(serverA, keyOne))
 	s.NotifyFailure("Failed: " + noCredentialBody)
 	s.Notify("Codex set up. Start a new session.")
 	if len(fake.shown) != 0 {
@@ -73,22 +73,22 @@ func TestPollingWithNoCredentialAndAFailureWhileACredentialExistsShowNoNotificat
 
 func TestASessionWithNoNotifierShowsNothingAndFailsNowhere(t *testing.T) {
 	s := newSession()
-	s.Apply(refusedPoll(switchboardA, keyOne))
-	s.Apply(Observed{Address: switchboardA, NoCredential: true})
+	s.Apply(refusedPoll(serverA, keyOne))
+	s.Apply(Observed{Address: serverA, NoCredential: true})
 	s.NotifyFailure("Failed: exit status 1")
-	if got := firstLine(s); got != "No switchboard credential" {
+	if got := firstLine(s); got != "No server credential" {
 		t.Fatalf("%q", got)
 	}
 }
 
 func TestAFailedOpenOfTheLogShowsNoCredentialNoticeAndNoNotificationWhateverTheCredentialState(t *testing.T) {
 	for name, observed := range map[string]Observed{
-		"no credential": {Address: switchboardA, NoCredential: true, LandlineFound: true, LogExists: true},
-		"a credential":  {Address: switchboardA, Credential: keyOne, Reachable: true, LandlineFound: true, LogExists: true},
+		"no credential": {Address: serverA, NoCredential: true, LandlineFound: true, LogExists: true},
+		"a credential":  {Address: serverA, Credential: keyOne, Reachable: true, LandlineFound: true, LogExists: true},
 	} {
 		s, fake := notifying()
 		s.Apply(observed)
-		s.OpenLog(&fakeOpener{err: errors.New("no application")}, "/home/alpha/switchboard.out")
+		s.OpenLog(&fakeOpener{err: errors.New("no application")}, "/home/alpha/server.out")
 		if got := firstLine(s); got != openLogFailure {
 			t.Errorf("%s: first line %q, want %q", name, got, openLogFailure)
 		}

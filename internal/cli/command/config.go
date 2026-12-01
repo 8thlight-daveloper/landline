@@ -178,7 +178,7 @@ func readLegacyConfig(env Env) (Config, error) {
 	if saved.URL == "" {
 		return config, nil
 	}
-	host, port, err := splitSwitchboardAddress(saved.URL)
+	host, port, err := splitServerAddress(saved.URL)
 	if err != nil {
 		return Config{}, fmt.Errorf("%s holds a url that Landline cannot use: %v. Edit or remove it", legacyConfigPath(env), err)
 	}
@@ -188,9 +188,9 @@ func readLegacyConfig(env Env) (Config, error) {
 
 const httpOnly = "Landline speaks http only, so the address cannot start with https://"
 
-var errAddressShape = errors.New("the switchboard address must look like host:port, as in alpha-host:8787")
+var errAddressShape = errors.New("the server address must look like host:port, as in alpha-host:8787")
 
-func splitSwitchboardAddress(text string) (string, int, error) {
+func splitServerAddress(text string) (string, int, error) {
 	text = strings.TrimRight(strings.TrimSpace(text), "/")
 	if strings.HasPrefix(strings.ToLower(text), "https://") {
 		return "", 0, errors.New(httpOnly)
@@ -396,9 +396,9 @@ func join(args []string, env Env) error {
 		return err
 	}
 	if set.NArg() != 1 {
-		return errors.New("usage: landline server join <host:port> [--code <code>]. Without a code, the switchboard secret comes from LANDLINE_SECRET or standard input")
+		return errors.New("usage: landline server join <host:port> [--code <code>]. Without a code, the server secret comes from LANDLINE_SECRET or standard input")
 	}
-	host, port, err := splitSwitchboardAddress(set.Arg(0))
+	host, port, err := splitServerAddress(set.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -413,21 +413,21 @@ func join(args []string, env Env) error {
 	}
 	secret := env.processEnvironment("LANDLINE_SECRET")
 	if secret == "" {
-		fmt.Fprint(env.Stderr, "Switchboard secret: ")
+		fmt.Fprint(env.Stderr, "Server secret: ")
 		raw := make([]byte, 256)
 		n, _ := env.Stdin.Read(raw)
 		secret = strings.TrimSpace(string(raw[:n]))
 	}
 	if len(secret) < 16 {
-		return errors.New("the switchboard secret is at least 16 characters")
+		return errors.New("the server secret is at least 16 characters")
 	}
 	if strings.ContainsAny(secret, "\"\\") || strings.IndexFunc(secret, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
-		return errors.New("the switchboard secret cannot hold a quote, a backslash, or a control character")
+		return errors.New("the server secret cannot hold a quote, a backslash, or a control character")
 	}
 	if err := SaveConfig(env, Config{Host: host, Port: port, Secret: secret}); err != nil {
 		return err
 	}
-	fmt.Fprintf(env.Stdout, "joined the switchboard at %s. The address and secret are saved in %s, readable only by you\n", net.JoinHostPort(host, strconv.Itoa(port)), configPath(env))
+	fmt.Fprintf(env.Stdout, "joined the server at %s. The address and secret are saved in %s, readable only by you\n", net.JoinHostPort(host, strconv.Itoa(port)), configPath(env))
 	return nil
 }
 
@@ -472,29 +472,29 @@ func saveJoin(env Env, private ed25519.PrivateKey, host string, port int, name s
 	return changed, forgetSecretLine(env)
 }
 
-func SwitchboardLockPath(env Env) string {
-	return filepath.Join(dataDirectory(env), "switchboard.lock")
+func ServerLockPath(env Env) string {
+	return filepath.Join(dataDirectory(env), "server.lock")
 }
 
-func switchboardHomeSigns(env Env) []string {
-	signs := []string{SwitchboardLockPath(env), pidFile(dataDirectory(env)), DefaultLogPath(env)}
+func serverHomeSigns(env Env) []string {
+	signs := []string{ServerLockPath(env), pidFile(dataDirectory(env)), DefaultLogPath(env)}
 	if agent, err := PlanServiceInstall(runtime.GOOS, env.Home, "", "", 0); err == nil {
 		signs = append(signs, agent.Path)
 	}
 	return signs
 }
 
-func switchboardHomeRefusal(env Env) error {
-	for _, sign := range switchboardHomeSigns(env) {
+func serverHomeRefusal(env Env) error {
+	for _, sign := range serverHomeSigns(env) {
 		if _, err := os.Lstat(sign); err == nil {
-			return fmt.Errorf("this home runs a switchboard, because %s exists, and it uses the shared secret in %s. To move the switchboard to another host, stop it, remove the agent that landline server install made, and delete %s, then join", printableLine(sign), printableLine(configPath(env)), printableLine(strings.Join(switchboardHomeSigns(env), ", ")))
+			return fmt.Errorf("this home runs a server, because %s exists, and it uses the shared secret in %s. To move the server to another host, stop it, remove the agent that landline server install made, and delete %s, then join", printableLine(sign), printableLine(configPath(env)), printableLine(strings.Join(serverHomeSigns(env), ", ")))
 		}
 	}
 	return nil
 }
 
 func joinWithCode(env Env, host string, port int, code string) error {
-	if err := switchboardHomeRefusal(env); err != nil {
+	if err := serverHomeRefusal(env); err != nil {
 		return err
 	}
 	address := net.JoinHostPort(host, strconv.Itoa(port))
@@ -515,17 +515,17 @@ func joinWithCode(env Env, host string, port int, code string) error {
 		return err
 	}
 	if !machineNamePattern.MatchString(name) {
-		return fmt.Errorf("the switchboard answered with a machine name %q that is not allowed. Nothing was saved", name)
+		return fmt.Errorf("the server answered with a machine name %q that is not allowed. Nothing was saved", name)
 	}
-	if err := switchboardHomeRefusal(env); err != nil {
-		return fmt.Errorf("%w. Nothing was saved, and the new machine %s stays on the switchboard at %s until you run landline server revoke %s there", err, name, address, name)
+	if err := serverHomeRefusal(env); err != nil {
+		return fmt.Errorf("%w. Nothing was saved, and the new machine %s stays on the server at %s until you run landline server revoke %s there", err, name, address, name)
 	}
 	if changed, err := saveJoin(env, private, host, port, name); err != nil {
 		if restoreErr := restore(changed); restoreErr != nil {
-			return fmt.Errorf("%w. %v. The new machine %s stays on the switchboard until you run landline server revoke %s", err, restoreErr, name, name)
+			return fmt.Errorf("%w. %v. The new machine %s stays on the server until you run landline server revoke %s", err, restoreErr, name, name)
 		}
-		return fmt.Errorf("%w. The earlier key and config.toml were restored, and the new machine %s stays on the switchboard until you run landline server revoke %s", err, name, name)
+		return fmt.Errorf("%w. The earlier key and config.toml were restored, and the new machine %s stays on the server until you run landline server revoke %s", err, name, name)
 	}
-	fmt.Fprintf(env.Stdout, "joined the switchboard at %s as %s. The key is saved in %s, readable only by you\n", address, name, machineKeyPath(env))
+	fmt.Fprintf(env.Stdout, "joined the server at %s as %s. The key is saved in %s, readable only by you\n", address, name, machineKeyPath(env))
 	return nil
 }

@@ -32,26 +32,26 @@ func showsBothEnds(text string) bool {
 	return strings.Contains(text, hostileBefore) && strings.Contains(text, hostileAfter)
 }
 
-func landlineBesideAFakeSwitchboard(t *testing.T, output string, status int) string {
+func landlineBesideAFakeServer(t *testing.T, output string, status int) string {
 	t.Helper()
 	dir := t.TempDir()
 	bin := copyBinary(t, build(t), dir)
-	outputFile := filepath.Join(dir, "switchboard-output.txt")
+	outputFile := filepath.Join(dir, "server-output.txt")
 	if err := os.WriteFile(outputFile, []byte(output), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\ncat '" + outputFile + "' >&2\nexit " + map[int]string{1: "1", 3: "3"}[status] + "\n"
-	if err := os.WriteFile(filepath.Join(dir, switchboardName), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, serverName), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return bin
 }
 
-func TestServerUpCleansTheOutputOfASwitchboardThatFailsToStartAndDecidesTheAdviceOnlyByExitStatusThree(t *testing.T) {
+func TestServerUpCleansTheOutputOfAServerThatFailsToStartAndDecidesTheAdviceOnlyByExitStatusThree(t *testing.T) {
 	t.Parallel()
-	output := "landline-switchboard: " + hostileText + "\nlandline-switchboard: cannot listen on " + hostileText + "\n"
+	output := "landline-server: " + hostileText + "\nlandline-server: cannot listen on " + hostileText + "\n"
 	for _, status := range []int{3, 1} {
-		bin := landlineBesideAFakeSwitchboard(t, output, status)
+		bin := landlineBesideAFakeServer(t, output, status)
 		home := t.TempDir()
 		env := isolatedEnv(home)
 		host, port := hostAndPort(t, freeAddr(t))
@@ -59,22 +59,22 @@ func TestServerUpCleansTheOutputOfASwitchboardThatFailsToStartAndDecidesTheAdvic
 		result := runBin(t, bin, env, "server", "up")
 		shown := result.stdout + result.stderr
 		if result.code == 0 {
-			t.Fatalf("switchboard exit %d: up exited 0: %q", status, shown)
+			t.Fatalf("server exit %d: up exited 0: %q", status, shown)
 		}
 		if uncleanBesideNewlines(shown) {
-			t.Errorf("switchboard exit %d: a control character from switchboard.out reached the terminal: %q", status, shown)
+			t.Errorf("server exit %d: a control character from server.out reached the terminal: %q", status, shown)
 		}
 		if !showsBothEnds(shown) {
-			t.Errorf("switchboard exit %d: up did not show the switchboard's output, cleaned: %q", status, shown)
+			t.Errorf("server exit %d: up did not show the server's output, cleaned: %q", status, shown)
 		}
 		advised := strings.Contains(shown, configTomlOf(home)) && strings.Contains(shown, "--addr")
 		if advised != (status == 3) {
-			t.Errorf("switchboard exit %d: saved-address advice given is %v, want %v: %q", status, advised, status == 3, shown)
+			t.Errorf("server exit %d: saved-address advice given is %v, want %v: %q", status, advised, status == 3, shown)
 		}
 	}
 }
 
-func startErringSwitchboard(t *testing.T, registerAnswers bool) (string, string) {
+func startErringServer(t *testing.T, registerAnswers bool) (string, string) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -114,20 +114,20 @@ func checkMCPToolErrorsAreClean(t *testing.T, p *mcpProcess, mode string) {
 		}
 		text := result["content"].([]any)[0].(map[string]any)["text"].(string)
 		if strings.ContainsFunc(text, unclean) {
-			t.Errorf("%s, %s: a control character from the switchboard's error reached the tool result: %q", mode, name, text)
+			t.Errorf("%s, %s: a control character from the server's error reached the tool result: %q", mode, name, text)
 		}
 		if !showsBothEnds(text) {
-			t.Errorf("%s, %s: the tool result does not show the switchboard's error, cleaned: %q", mode, name, text)
+			t.Errorf("%s, %s: the tool result does not show the server's error, cleaned: %q", mode, name, text)
 		}
 	}
 }
 
-func TestLandlineMCPCleansSwitchboardErrorTextInEveryToolResult(t *testing.T) {
+func TestLandlineMCPCleansServerErrorTextInEveryToolResult(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
 	for _, registerAnswers := range []bool{false, true} {
-		mode := map[bool]string{false: "the switchboard refuses the session's registration", true: "the switchboard refuses each tool's request"}[registerAnswers]
-		host, port := startErringSwitchboard(t, registerAnswers)
+		mode := map[bool]string{false: "the server refuses the session's registration", true: "the server refuses each tool's request"}[registerAnswers]
+		host, port := startErringServer(t, registerAnswers)
 		home := t.TempDir()
 		writeConfigFile(t, home, "config.toml", tomlFor(host, port, secret))
 		cmd := exec.Command(mcpOf(bin))
@@ -136,10 +136,10 @@ func TestLandlineMCPCleansSwitchboardErrorTextInEveryToolResult(t *testing.T) {
 	}
 }
 
-func TestLandlineMCPWithAsCleansSwitchboardErrorTextInEveryToolResult(t *testing.T) {
+func TestLandlineMCPWithAsCleansServerErrorTextInEveryToolResult(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
-	host, port := startErringSwitchboard(t, false)
+	host, port := startErringServer(t, false)
 	home := t.TempDir()
 	writeConfigFile(t, home, "session-alpha.json", `{"url":"http://`+net.JoinHostPort(host, port)+`","token":"alpha-session-token"}`)
 	cmd := exec.Command(mcpOf(bin), "--as", "alpha")
@@ -147,10 +147,10 @@ func TestLandlineMCPWithAsCleansSwitchboardErrorTextInEveryToolResult(t *testing
 	checkMCPToolErrorsAreClean(t, newMCP(t, cmd), "--as alpha")
 }
 
-func TestLandlineMCPCleansSwitchboardErrorTextInItsStandardErrorNotes(t *testing.T) {
+func TestLandlineMCPCleansServerErrorTextInItsStandardErrorNotes(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
-	host, port := startErringSwitchboard(t, true)
+	host, port := startErringServer(t, true)
 	home := t.TempDir()
 	writeConfigFile(t, home, "config.toml", tomlFor(host, port, secret))
 	cmd := exec.Command(mcpOf(bin))
@@ -163,10 +163,10 @@ func TestLandlineMCPCleansSwitchboardErrorTextInItsStandardErrorNotes(t *testing
 	}
 	notes := p.stderr.String()
 	if !showsBothEnds(notes) {
-		t.Fatalf("landline-mcp wrote no note of the switchboard's error on standard error: %q", notes)
+		t.Fatalf("landline-mcp wrote no note of the server's error on standard error: %q", notes)
 	}
 	if uncleanBesideNewlines(notes) {
-		t.Errorf("a control character from the switchboard's error reached standard error: %q", notes)
+		t.Errorf("a control character from the server's error reached standard error: %q", notes)
 	}
 }
 
@@ -186,14 +186,14 @@ func TestLandlineMCPPassesAMessageBodyWithControlCharactersToTheChannelAsItCame(
 	}
 }
 
-func TestTheScreenCleansTheMessageOfASwitchboardThatRefusesThisMachinesKey(t *testing.T) {
+func TestTheScreenCleansTheMessageOfAServerThatRefusesThisMachinesKey(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
-	fake := startRefusingSwitchboard(t, errorBody(map[string]string{"error": hostileText, "reason": "refused"}))
+	fake := startRefusingServer(t, errorBody(map[string]string{"error": hostileText, "reason": "refused"}))
 	_, env := machineHomeFor(t, fake)
 	result := runBin(t, bin, env, "agents", "--json")
 	if result.code == 0 {
-		t.Fatalf("agents succeeded against a switchboard that refuses everything: %+v", result)
+		t.Fatalf("agents succeeded against a server that refuses everything: %+v", result)
 	}
 	if uncleanBesideNewlines(result.stdout + result.stderr) {
 		t.Errorf("a control character from the refusal reached the terminal: %q", result.stderr)
@@ -219,7 +219,7 @@ func TestLandlineMCPNamesTheAddressItTriedAfterTheSavedAddressChanged(t *testing
 	reply := p.request("tools/call", `{"name":"landline_agents","arguments":{}}`)
 	result, _ := reply["result"].(map[string]any)
 	if result == nil || result["isError"] != true {
-		t.Fatalf("landline_agents with no switchboard: %v", reply)
+		t.Fatalf("landline_agents with no server: %v", reply)
 	}
 	text := result["content"].([]any)[0].(map[string]any)["text"].(string)
 	if !strings.Contains(text, second) || strings.Contains(text, first) {

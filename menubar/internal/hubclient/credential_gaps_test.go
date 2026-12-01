@@ -18,7 +18,7 @@ type observerRegistrations struct {
 	headers []string
 }
 
-func (o *observerRegistrations) switchboard(t *testing.T) *httptest.Server {
+func (o *observerRegistrations) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -42,7 +42,7 @@ func (o *observerRegistrations) last(t *testing.T) (string, string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if len(o.headers) == 0 {
-		t.Fatal("no observer registration reached the switchboard")
+		t.Fatal("no observer registration reached the server")
 	}
 	found := signedFields.FindStringSubmatch(o.headers[len(o.headers)-1])
 	if found == nil {
@@ -55,7 +55,7 @@ func TestTwoSignedRegistrationsInTheSameSecondCarryDifferentSixteenByteNonces(t 
 	t.Parallel()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
 	var seen observerRegistrations
-	server := seen.switchboard(t)
+	server := seen.server(t)
 	for attempt := 0; attempt < 5; attempt++ {
 		if _, err := NewWith(server.URL, Credential{Machine: "linux-box", Key: key}).Agents(); err != nil {
 			t.Fatal(err)

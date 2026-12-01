@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	rotatedMessage     = "rotated the switchboard secret. Every agent must register again."
+	rotatedMessage     = "rotated the server secret. Every agent must register again."
 	reloadCheckPeriod  = 5 * time.Second
 	reloadCheckPause   = 100 * time.Millisecond
 	rotateSecretPrefix = "landline server rotate-secret:"
@@ -22,7 +22,7 @@ const (
 
 func serverRotateSecret(args []string, env Env, dataDir string) int {
 	if len(args) > 0 {
-		fmt.Fprintln(env.Stderr, rotateSecretPrefix, "takes no flags. To start the switchboard with other settings, run landline server restart with them")
+		fmt.Fprintln(env.Stderr, rotateSecretPrefix, "takes no flags. To start the server with other settings, run landline server restart with them")
 		return 2
 	}
 	config, err := ReadConfig(env)
@@ -35,14 +35,14 @@ func serverRotateSecret(args []string, env Env, dataDir string) int {
 		return 1
 	}
 	if config.Host != "" && !IsThisMachines(config.Host) {
-		fmt.Fprintf(env.Stderr, "%s the saved switchboard host %s is not an address of this machine. Rotate the secret on the machine where that switchboard runs, then run landline server join here again\n", rotateSecretPrefix, printableLine(config.Host))
+		fmt.Fprintf(env.Stderr, "%s the saved server host %s is not an address of this machine. Rotate the secret on the machine where that server runs, then run landline server join here again\n", rotateSecretPrefix, printableLine(config.Host))
 		return 1
 	}
 	if env.processEnvironment("LANDLINE_SECRET") != "" {
 		fmt.Fprintln(env.Stderr, rotateSecretPrefix, "LANDLINE_SECRET is set in the environment, and it overrides the saved secret for every landline command. Unset it and run this again")
 		return 1
 	}
-	if _, err := findBinary(SwitchboardBinaryName); err != nil {
+	if _, err := findBinary(ServerBinaryName); err != nil {
 		fmt.Fprintln(env.Stderr, rotateSecretPrefix, printableLine(err.Error()))
 		return 1
 	}
@@ -60,28 +60,28 @@ func serverRotateSecret(args []string, env Env, dataDir string) int {
 		fmt.Fprintf(env.Stderr, "%s the new secret was not saved: %s. %s keeps the old secret\n", rotateSecretPrefix, printableLine(err.Error()), configPath(env))
 		return 1
 	}
-	if pid, running := switchboardPID(dataDir); running {
+	if pid, running := serverPID(dataDir); running {
 		if err := syscall.Kill(pid, syscall.SIGHUP); err != nil {
-			fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the switchboard's process %d could not be told to read it: %s. Restart the switchboard where it runs\n", rotateSecretPrefix, configPath(env), pid, printableLine(err.Error()))
+			fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the server's process %d could not be told to read it: %s. Restart the server where it runs\n", rotateSecretPrefix, configPath(env), pid, printableLine(err.Error()))
 			return 1
 		}
 	} else {
 		quiet := env
 		quiet.Stdout = io.Discard
 		if code := serverUp(nil, quiet, dataDir); code != 0 {
-			fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the switchboard did not start. Run landline server up after fixing what it printed\n", rotateSecretPrefix, configPath(env))
+			fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the server did not start. Run landline server up after fixing what it printed\n", rotateSecretPrefix, configPath(env))
 			return 1
 		}
 	}
-	if !switchboardUsesOnly(address, secret, config.Secret) {
-		fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the switchboard at %s still uses the old one. Restart the switchboard where it runs\n", rotateSecretPrefix, configPath(env), printableLine(address))
+	if !serverUsesOnly(address, secret, config.Secret) {
+		fmt.Fprintf(env.Stderr, "%s the new secret is saved in %s, and the server at %s still uses the old one. Restart the server where it runs\n", rotateSecretPrefix, configPath(env), printableLine(address))
 		return 1
 	}
 	fmt.Fprintln(env.Stdout, rotatedMessage)
 	return 0
 }
 
-func switchboardUsesOnly(address, fresh, old string) bool {
+func serverUsesOnly(address, fresh, old string) bool {
 	url := "http://" + address
 	deadline := time.Now().Add(reloadCheckPeriod)
 	for {

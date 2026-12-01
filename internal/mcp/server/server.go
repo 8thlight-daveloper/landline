@@ -584,7 +584,7 @@ func deliveryRunner(out io.Writer, hub Hub, options Options, state *session) *ru
 		}
 	}
 	return runner.New(runner.Options{
-		Switchboard: hub,
+		Server: hub,
 		Handle: func(delivery model.Delivery, _ time.Time, report func(model.DeliveryReport) error) {
 			deliver(out, options, state, delivery, report, notify)
 		},

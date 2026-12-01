@@ -6,12 +6,12 @@ on. Set down on 2026-11-15.
 
 ## The idea
 
-A worker is a stored session of one harness plus a folder, which the switchboard remembers by name. A message to the
-worker starts one headless turn of that session, and the worker answers with `landline_send`. The harness commands are
+A worker is a stored session of one harness plus a folder, which the server remembers by name. A message to the worker
+starts one headless turn of that session, and the worker answers with `landline_send`. The harness commands are
 `claude -p --resume <id>`, `codex exec resume <id>`, and `opencode run --session <id>`.
 
 It lets a person have a reviewer or researcher on demand without keeping a terminal open. It is the only thing the
-switchboard would save, so it partly supersedes [0080](../decisions/0080-the-hub-keeps-only-connected-agents.md).
+server would save, so it partly supersedes [0080](../decisions/0080-the-hub-keeps-only-connected-agents.md).
 
 In the TUI a worker would show as an indented row under its owner, with a state of idle or running. A worker cannot be
 reached from a terminal until its session is opened in one.
@@ -40,5 +40,5 @@ and capture the id from the first turn, and let a worker name a subagent definit
 
 ## Consequences a person must approve
 
-The switchboard would start processes and keep a stored file of session ids and folders. A worker runs as the owner, so
-a policy limits accidents and not an attack. Both put the record in the person-approval list of `AGENTS.md`.
+The server would start processes and keep a stored file of session ids and folders. A worker runs as the owner, so a
+policy limits accidents and not an attack. Both put the record in the person-approval list of `AGENTS.md`.

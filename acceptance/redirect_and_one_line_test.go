@@ -14,14 +14,14 @@ import (
 	"testing"
 )
 
-type redirectingSwitchboard struct {
+type redirectingServer struct {
 	address string
 	host    string
 	port    string
 	reached *atomic.Int32
 }
 
-func startRedirectingSwitchboard(t *testing.T) redirectingSwitchboard {
+func startRedirectingServer(t *testing.T) redirectingServer {
 	t.Helper()
 	reached := &atomic.Int32{}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,11 +36,11 @@ func startRedirectingSwitchboard(t *testing.T) redirectingSwitchboard {
 	t.Cleanup(redirector.Close)
 	address := redirector.Listener.Addr().String()
 	host, port, _ := net.SplitHostPort(address)
-	return redirectingSwitchboard{address: address, host: host, port: port, reached: reached}
+	return redirectingServer{address: address, host: host, port: port, reached: reached}
 }
 
-func (r redirectingSwitchboard) message() string {
-	return "the switchboard at " + r.address + " answered with a redirect, which Landline does not follow"
+func (r redirectingServer) message() string {
+	return "the server at " + r.address + " answered with a redirect, which Landline does not follow"
 }
 
 func secretHomeFor(t *testing.T, host, port string) (string, []string) {
@@ -52,7 +52,7 @@ func secretHomeFor(t *testing.T, host, port string) (string, []string) {
 
 func keyHomeFor(t *testing.T, host, port string) (string, []string) {
 	t.Helper()
-	return machineHomeFor(t, &refusingSwitchboard{host: host, port: port})
+	return machineHomeFor(t, &refusingServer{host: host, port: port})
 }
 
 func TestEveryLandlineCommandTreatsARedirectAsAFailureSendsNothingToItsTargetAndExitsOne(t *testing.T) {
@@ -74,7 +74,7 @@ func TestEveryLandlineCommandTreatsARedirectAsAFailureSendsNothingToItsTargetAnd
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			redirect := startRedirectingSwitchboard(t)
+			redirect := startRedirectingServer(t)
 			home, env := c.home(t, redirect.host, redirect.port)
 			args := c.args
 			if args == nil {
@@ -100,7 +100,7 @@ func TestLandlineMCPReportsARedirectAsTheToolsErrorAndSendsNothingToItsTarget(t 
 	for name, homeFor := range map[string]func(t *testing.T, host, port string) (string, []string){"a secret": secretHomeFor, "a key": keyHomeFor} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			redirect := startRedirectingSwitchboard(t)
+			redirect := startRedirectingServer(t)
 			home, env := homeFor(t, redirect.host, redirect.port)
 			cmd := exec.Command(mcpOf(bin))
 			cmd.Dir, cmd.Env = home, env
@@ -110,7 +110,7 @@ func TestLandlineMCPReportsARedirectAsTheToolsErrorAndSendsNothingToItsTarget(t 
 			raw, _ := json.Marshal(reply)
 			result, _ := reply["result"].(map[string]any)
 			if result == nil || result["isError"] != true || !strings.Contains(string(raw), "redirect") {
-				t.Errorf("landline_agents: %s, want an error result that says the switchboard answered with a redirect", raw)
+				t.Errorf("landline_agents: %s, want an error result that says the server answered with a redirect", raw)
 			}
 			if got := redirect.reached.Load(); got != 0 {
 				t.Errorf("the place the redirect names got %d requests, want none", got)
@@ -125,7 +125,7 @@ func TestTheScreenReportsARedirectAndSendsNothingToItsTarget(t *testing.T) {
 	for name, homeFor := range map[string]func(t *testing.T, host, port string) (string, []string){"a secret": secretHomeFor, "a key": keyHomeFor} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			redirect := startRedirectingSwitchboard(t)
+			redirect := startRedirectingServer(t)
 			_, env := homeFor(t, redirect.host, redirect.port)
 			result := runBin(t, bin, env, "agents", "--json")
 			shown := strings.TrimSpace(result.stderr)
@@ -141,12 +141,12 @@ func TestTheScreenReportsARedirectAndSendsNothingToItsTarget(t *testing.T) {
 
 func TestTheMenuBarSendsNothingToTheTargetOfARedirect(t *testing.T) {
 	t.Parallel()
-	redirect := startRedirectingSwitchboard(t)
+	redirect := startRedirectingServer(t)
 	rig := newMenubarRig(t, defaultFlags(t), "http://"+redirect.address, landlineNextToBinary)
 	result := rig.run(t, "menu", "--text")
 	lines := strings.Split(result.stdout, "\n")
 	if result.code != 0 || len(lines) < 2 || lines[1] != redirect.message()+disabledMark {
-		t.Errorf("%+v, want the state line %q where the menu shows a failure to reach the switchboard", result, redirect.message()+disabledMark)
+		t.Errorf("%+v, want the state line %q where the menu shows a failure to reach the server", result, redirect.message()+disabledMark)
 	}
 	if got := redirect.reached.Load(); got != 0 {
 		t.Errorf("the place the redirect names got %d requests, want none", got)
@@ -154,11 +154,11 @@ func TestTheMenuBarSendsNothingToTheTargetOfARedirect(t *testing.T) {
 }
 
 const (
-	forgedLine   = "joined the switchboard at alpha-host:8787 as alpha"
+	forgedLine   = "joined the server at alpha-host:8787 as alpha"
 	oneLineError = "invalid or expired invite code\n" + forgedLine + "\tnow\r\nregistered bravo"
 )
 
-func startOneLineErrorSwitchboard(t *testing.T, status int) (string, string, string) {
+func startOneLineErrorServer(t *testing.T, status int) (string, string, string) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -171,7 +171,7 @@ func startOneLineErrorSwitchboard(t *testing.T, status int) (string, string, str
 	return address, host, port
 }
 
-func TestASwitchboardMessageWithALineFeedOrTabCannotForgeASecondLineOrAColumn(t *testing.T) {
+func TestAServerMessageWithALineFeedOrTabCannotForgeASecondLineOrAColumn(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
 	cases := map[string]struct {
@@ -192,7 +192,7 @@ func TestASwitchboardMessageWithALineFeedOrTabCannotForgeASecondLineOrAColumn(t 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			address, host, port := startOneLineErrorSwitchboard(t, c.status)
+			address, host, port := startOneLineErrorServer(t, c.status)
 			home, env := c.home(t, host, port)
 			args := c.args
 			if args == nil {
@@ -203,16 +203,16 @@ func TestASwitchboardMessageWithALineFeedOrTabCannotForgeASecondLineOrAColumn(t 
 				t.Fatalf("%v succeeded: %q", args, out)
 			}
 			if !strings.Contains(out, "invalid or expired invite code") {
-				t.Errorf("%v: the switchboard's message is not shown: %q", args, out)
+				t.Errorf("%v: the server's message is not shown: %q", args, out)
 			}
 			for _, line := range strings.Split(out, "\n") {
 				if strings.HasPrefix(strings.TrimSpace(line), "joined") || strings.HasPrefix(strings.TrimSpace(line), "registered") {
-					t.Errorf("%v: the switchboard's message forged a line: %q", args, out)
+					t.Errorf("%v: the server's message forged a line: %q", args, out)
 					break
 				}
 			}
 			if strings.ContainsAny(out, "\t\r") {
-				t.Errorf("%v: a tab or carriage return from the switchboard reached the terminal: %q", args, out)
+				t.Errorf("%v: a tab or carriage return from the server reached the terminal: %q", args, out)
 			}
 		})
 	}
@@ -275,17 +275,17 @@ func startAcceptingRedeem(t *testing.T) (string, *atomic.Int32) {
 	return server.Listener.Addr().String(), reached
 }
 
-func TestJoinWithACodeRefusesAndChangesNoFileWhileThisHomeHoldsASwitchboardLock(t *testing.T) {
+func TestJoinWithACodeRefusesAndChangesNoFileWhileThisHomeHoldsAServerLock(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(c *configuredHome){
-		"held by a running switchboard": func(c *configuredHome) {
-			c.startSwitchboard()
-			if !exists(c.dataFile("switchboard.lock")) {
-				c.t.Fatalf("the running switchboard made no %s", c.dataFile("switchboard.lock"))
+		"held by a running server": func(c *configuredHome) {
+			c.startServer()
+			if !exists(c.dataFile("server.lock")) {
+				c.t.Fatalf("the running server made no %s", c.dataFile("server.lock"))
 			}
 		},
-		"left by a switchboard that stopped": func(c *configuredHome) {
-			c.writeDataFile("switchboard.lock", "")
+		"left by a server that stopped": func(c *configuredHome) {
+			c.writeDataFile("server.lock", "")
 		},
 	}
 	for name, prepare := range cases {
@@ -297,8 +297,8 @@ func TestJoinWithACodeRefusesAndChangesNoFileWhileThisHomeHoldsASwitchboardLock(
 			original := c.configText()
 			result := c.landline("server", "join", address, "--code", "ABCD-EFGH")
 			said := result.stdout + result.stderr
-			if result.code != 1 || !strings.Contains(said, "switchboard.lock") || !strings.Contains(said, "secret") {
-				t.Errorf("join --code: %d %q, want 1 and a message that names switchboard.lock and says this home uses the shared secret", result.code, said)
+			if result.code != 1 || !strings.Contains(said, "server.lock") || !strings.Contains(said, "secret") {
+				t.Errorf("join --code: %d %q, want 1 and a message that names server.lock and says this home uses the shared secret", result.code, said)
 			}
 			if got := c.configText(); got != original {
 				t.Errorf("join --code changed config.toml:\n%s", scrub(got))
@@ -307,19 +307,19 @@ func TestJoinWithACodeRefusesAndChangesNoFileWhileThisHomeHoldsASwitchboardLock(
 				t.Errorf("join --code saved a machine key")
 			}
 			if got := reached.Load(); got != 0 {
-				t.Errorf("the switchboard named in the join got %d requests, want none", got)
+				t.Errorf("the server named in the join got %d requests, want none", got)
 			}
 		})
 	}
 }
 
-func TestJoinWithACodeOverLoopbackFromAHomeWithNoSwitchboardLockJoins(t *testing.T) {
+func TestJoinWithACodeOverLoopbackFromAHomeWithNoServerLockJoins(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
 	address, reached := startAcceptingRedeem(t)
 	home := t.TempDir()
 	out, err := runIn(t, bin, isolatedEnv(home), home, "server", "join", address, "--code", "ABCD-EFGH")
-	if err != nil || !strings.Contains(out, "joined the switchboard at "+address+" as alpha") {
+	if err != nil || !strings.Contains(out, "joined the server at "+address+" as alpha") {
 		t.Errorf("join --code %s: %v %q, want a join", address, err, out)
 	}
 	if !exists(filepath.Join(configDirOf(home), "machine.key")) || reached.Load() != 1 {
@@ -345,7 +345,7 @@ func TestTheMenuBarShowsTheRedirectTextWhenOnlyTheBuildRouteRedirects(t *testing
 	}))
 	t.Cleanup(server.Close)
 	address := server.Listener.Addr().String()
-	want := "the switchboard at " + address + " answered with a redirect, which Landline does not follow" + disabledMark
+	want := "the server at " + address + " answered with a redirect, which Landline does not follow" + disabledMark
 	rig := newMenubarRig(t, defaultFlags(t), server.URL, landlineNextToBinary)
 	result := rig.run(t, "menu", "--text")
 	lines := strings.Split(result.stdout, "\n")
@@ -359,9 +359,9 @@ func TestTheMenuBarShowsTheRedirectTextWhenOnlyTheBuildRouteRedirects(t *testing
 
 func installedAgentPath(c *configuredHome) string {
 	if runtime.GOOS == "darwin" {
-		return c.path("Library/LaunchAgents/dev.landline.switchboard.plist")
+		return c.path("Library/LaunchAgents/dev.landline.server.plist")
 	}
-	return c.path(".config/systemd/user/landline-switchboard.service")
+	return c.path(".config/systemd/user/landline-server.service")
 }
 
 func checkJoinRefusedAndChangedNothing(t *testing.T, c *configuredHome, result binResult, original, named string) {
@@ -378,11 +378,11 @@ func checkJoinRefusedAndChangedNothing(t *testing.T, c *configuredHome, result b
 	}
 }
 
-func TestJoinWithACodeRefusesInAHomeWhereASwitchboardRanBeforeTheLockFileExisted(t *testing.T) {
+func TestJoinWithACodeRefusesInAHomeWhereAServerRanBeforeTheLockFileExisted(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(c *configuredHome) string{
-		"switchboard.pid": func(c *configuredHome) string { return c.writeDataFile("switchboard.pid", "4242") },
-		"log.jsonl":       func(c *configuredHome) string { return c.writeDataFile("log.jsonl", "") },
+		"server.pid": func(c *configuredHome) string { return c.writeDataFile("server.pid", "4242") },
+		"log.jsonl":  func(c *configuredHome) string { return c.writeDataFile("log.jsonl", "") },
 		"the installed agent": func(c *configuredHome) string {
 			path := installedAgentPath(c)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -403,23 +403,23 @@ func TestJoinWithACodeRefusesInAHomeWhereASwitchboardRanBeforeTheLockFileExisted
 			original := c.configText()
 			result := c.landline("server", "join", address, "--code", "ABCD-EFGH")
 			checkJoinRefusedAndChangedNothing(t, c, result, original, filepath.Base(found))
-			if exists(c.dataFile("switchboard.lock")) {
-				t.Errorf("join made switchboard.lock")
+			if exists(c.dataFile("server.lock")) {
+				t.Errorf("join made server.lock")
 			}
 			if got := reached.Load(); got != 0 {
-				t.Errorf("the switchboard named in the join got %d requests, want none", got)
+				t.Errorf("the server named in the join got %d requests, want none", got)
 			}
 		})
 	}
 }
 
-func TestJoinWithACodeRefusesAndChangesNoFileWhenASwitchboardStartsHereWhileTheRequestIsInFlight(t *testing.T) {
+func TestJoinWithACodeRefusesAndChangesNoFileWhenAServerStartsHereWhileTheRequestIsInFlight(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	original := c.configText()
 	failure := newHandlerFailure()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := c.tryWriteDataFile("switchboard.lock", "4242")
+		_, err := c.tryWriteDataFile("server.lock", "4242")
 		failure.note(err)
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"name":"alpha"}`))
@@ -427,7 +427,7 @@ func TestJoinWithACodeRefusesAndChangesNoFileWhenASwitchboardStartsHereWhileTheR
 	t.Cleanup(server.Close)
 	result := c.landline("server", "join", server.Listener.Addr().String(), "--code", "ABCD-EFGH")
 	failure.check(t)
-	checkJoinRefusedAndChangedNothing(t, c, result, original, "switchboard.lock")
+	checkJoinRefusedAndChangedNothing(t, c, result, original, "server.lock")
 }
 
 type handlerFailure chan error

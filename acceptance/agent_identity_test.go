@@ -481,7 +481,7 @@ func TestStatusNeedsAnAgentTokenAndANonEmptyBodyWithOneStringFieldNamedTask(t *t
 	}
 }
 
-func TestStatusSetsTheTaskAnswersItWithTheTimeTheSwitchboardStampedAndListsItOnlyWhileItIsSet(t *testing.T) {
+func TestStatusSetsTheTaskAnswersItWithTheTimeTheServerStampedAndListsItOnlyWhileItIsSet(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	w.register("alpha", "bravo")
@@ -540,7 +540,7 @@ func TestStatusSetsTheTaskAnswersItWithTheTimeTheSwitchboardStampedAndListsItOnl
 	}
 }
 
-func TestARegistrationByIDClearsTheTaskAndTheSwitchboardForgetsItWithTheAgent(t *testing.T) {
+func TestARegistrationByIDClearsTheTaskAndTheServerForgetsItWithTheAgent(t *testing.T) {
 	t.Parallel()
 	w := startHub(t, build(t), t.TempDir(), "", "--grace", "5s")
 	w.register("alpha", "bravo")
@@ -591,7 +591,7 @@ func TestAHubRestartForgetsEveryTaskAndTheRunningProcessRegistersAgainWithNone(t
 	newID := second.idWithProject("tutor")
 	second.waitState(newID, "connected")
 	if entry := second.agentEntry(newID); entry["task"] != nil || entry["task_at"] != nil {
-		t.Fatalf("the restarted switchboard holds a task: %v", entry)
+		t.Fatalf("the restarted server holds a task: %v", entry)
 	}
 	if claimed := p.tool("landline_register", `{"model":"opus"}`); !strings.Contains(claimed, "task: none.") || !strings.HasPrefix(claimed, "you are "+newID+". ") {
 		t.Fatalf("the register line after the restart: %q", claimed)

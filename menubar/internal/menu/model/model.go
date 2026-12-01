@@ -12,11 +12,11 @@ const (
 	maxTitleRunes    = 120
 	ellipsis         = "…"
 	notFoundTitle    = "landline not found. Run just install"
-	unreachableLine  = "Switchboard unreachable"
-	NoCredentialLine = "No switchboard credential"
-	unknownBuild     = "Switchboard (build unknown)"
+	unreachableLine  = "Server unreachable"
+	NoCredentialLine = "No server credential"
+	unknownBuild     = "Server (build unknown)"
 	differsSuffix    = " (differs from this app)"
-	OpenLogFailure   = "Failed: could not open the switchboard log"
+	OpenLogFailure   = "Failed: could not open the server log"
 )
 
 type ActionKind int
@@ -60,7 +60,7 @@ type Menu struct {
 	Items []Item
 }
 
-type Switchboard struct {
+type Server struct {
 	Known bool
 	Build buildinfo.Build
 }
@@ -70,7 +70,7 @@ type Input struct {
 	Local         bool
 	Reachable     bool
 	Agents        []agentsview.Row
-	Switchboard   Switchboard
+	Server        Server
 	App           buildinfo.Build
 	LandlineFound bool
 	Busy          bool
@@ -93,7 +93,7 @@ func Build(in Input) Menu {
 		menu.Items = append(menu.Items, separator())
 	}
 	menu.Items = append(menu.Items,
-		parent("Switchboard", switchboardItems(in)),
+		parent("Server", serverItems(in)),
 		parent("Harnesses", harnessItems(in.Busy)),
 		separator(),
 		disabled(in.App.Label("Menubar")),
@@ -139,7 +139,7 @@ func agentItem(row agentsview.Row) Item {
 	return item
 }
 
-func switchboardItems(in Input) []Item {
+func serverItems(in Input) []Item {
 	local := in.Local
 	start, stop, restart, rotate := serverActions()
 	canRun := local && in.LandlineFound && !in.Busy
@@ -157,7 +157,7 @@ func switchboardItems(in Input) []Item {
 	return append(items, separator(), disabled(buildLine(in)))
 }
 
-const rotateQuestion = "Rotate the switchboard secret? Every agent must register again."
+const rotateQuestion = "Rotate the server secret? Every agent must register again."
 
 func serverActions() (start, stop, restart, rotate Action) {
 	return Action{Kind: Run, Args: []string{"server", "up"}},
@@ -171,7 +171,7 @@ func firstLine(in Input, local bool) string {
 	case in.Notice != "":
 		return in.Notice
 	case !local:
-		return "Remote switchboard at " + in.Address
+		return "Remote server at " + in.Address
 	case !in.LandlineFound:
 		return notFoundTitle
 	case in.Reachable:
@@ -181,11 +181,11 @@ func firstLine(in Input, local bool) string {
 }
 
 func buildLine(in Input) string {
-	if !in.Reachable || !in.Switchboard.Known || in.Switchboard.Build.Version == "" {
+	if !in.Reachable || !in.Server.Known || in.Server.Build.Version == "" {
 		return unknownBuild
 	}
-	built := buildinfo.Clean(in.Switchboard.Build)
-	line := built.Label("Switchboard")
+	built := buildinfo.Clean(in.Server.Build)
+	line := built.Label("Server")
 	if built.Commit != "" && in.App.Commit != "" && built.Commit != in.App.Commit {
 		line += differsSuffix
 	}

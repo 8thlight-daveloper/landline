@@ -72,10 +72,10 @@ type world struct {
 }
 
 const (
-	landlineName    = "landline"
-	switchboardName = "landline-switchboard"
-	mcpName         = "landline-mcp"
-	justInstall     = "just install"
+	landlineName = "landline"
+	serverName   = "landline-server"
+	mcpName      = "landline-mcp"
+	justInstall  = "just install"
 )
 
 var (
@@ -111,7 +111,7 @@ var pathInText = regexp.MustCompile(`(^|[\s"'(=:])/[^\s"':,()]+`)
 
 func withoutPaths(text string) string { return pathInText.ReplaceAllString(text, "${1}<path>") }
 
-func switchboardOf(bin string) string { return filepath.Join(filepath.Dir(bin), switchboardName) }
+func serverOf(bin string) string { return filepath.Join(filepath.Dir(bin), serverName) }
 
 func mcpOf(bin string) string { return filepath.Join(filepath.Dir(bin), mcpName) }
 
@@ -146,7 +146,7 @@ func buildAllWith(t *testing.T, flags string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buildOne(t, dir, switchboardName, "..", "./cmd/"+switchboardName, flags)
+	buildOne(t, dir, serverName, "..", "./cmd/"+serverName, flags)
 	buildOne(t, dir, mcpName, "..", "./cmd/"+mcpName, flags)
 	buildOne(t, dir, landlineName, "../tui", ".", flags)
 	built[flags] = dir
@@ -262,7 +262,7 @@ func startHub(t *testing.T, bin, config, addr string, extra ...string) *world {
 		"LANDLINE_SECRET="+secret,
 		"LANDLINE_FAKE_CODEX_LOG="+filepath.Join(w.config, "codex.log"),
 	)
-	hub := exec.Command(switchboardOf(w.bin), "--addr", addr, "--log", filepath.Join(w.config, "log.jsonl"), "--host", "mac")
+	hub := exec.Command(serverOf(w.bin), "--addr", addr, "--log", filepath.Join(w.config, "log.jsonl"), "--host", "mac")
 	hub.Args = append(hub.Args, extra...)
 	hub.Env = w.env
 	stderr := &syncBuffer{}
@@ -280,7 +280,7 @@ func startHub(t *testing.T, bin, config, addr string, extra ...string) *world {
 		select {
 		case <-exited:
 			if strings.Contains(stderr.String(), "address already in use") {
-				t.Fatalf("PORT COLLISION: the switchboard could not bind %s because another process holds it. No other test in this run was given that port, so a process outside this run took it after freeAddr closed it. This is a test environment race and not a product failure. Rerun to confirm.\nswitchboard said: %s", addr, stderr.String())
+				t.Fatalf("PORT COLLISION: the server could not bind %s because another process holds it. No other test in this run was given that port, so a process outside this run took it after freeAddr closed it. This is a test environment race and not a product failure. Rerun to confirm.\nserver said: %s", addr, stderr.String())
 			}
 			t.Fatalf("the hub exited before it listened: %s", stderr.String())
 		default:
@@ -1064,7 +1064,7 @@ func TestAnAgentCannotProveAThreadItWasNotToldTheCodeFor(t *testing.T) {
 	}
 }
 
-const forgotten = "the switchboard does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
+const forgotten = "the server does not know this agent any more (it forgets an agent 2 minutes after it was last seen). Run landline register again"
 
 func (w *world) sessionFile(name string) string {
 	return filepath.Join(w.config, ".config", "landline", "session-"+name+".json")
@@ -1304,10 +1304,10 @@ func TestALargeMessageReachesAChannelAgentWhole(t *testing.T) {
 func TestTheHubRefusesToStartWithAShortSecret(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
-	cmd := exec.Command(switchboardOf(bin), "--addr", freeAddr(t))
+	cmd := exec.Command(serverOf(bin), "--addr", freeAddr(t))
 	cmd.Env = append(isolatedEnv(t.TempDir()), "LANDLINE_SECRET=short")
 	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "the switchboard secret must be at least 16 characters") {
+	if err == nil || !strings.Contains(string(out), "the server secret must be at least 16 characters") {
 		t.Fatalf("got %q, %v", out, err)
 	}
 }
@@ -1378,7 +1378,7 @@ func TestTheHubListensOnTheLoopbackAddressOfLandlinePortAndNotOnOtherAddresses(t
 	t.Parallel()
 	bin, config := build(t), t.TempDir()
 	_, port, _ := net.SplitHostPort(freeAddr(t))
-	hub := exec.Command(switchboardOf(bin))
+	hub := exec.Command(serverOf(bin))
 	hub.Env = append(isolatedEnv(config), "LANDLINE_SECRET="+secret, "LANDLINE_PORT="+port)
 	stderr := &syncBuffer{}
 	hub.Stderr = stderr
@@ -1405,7 +1405,7 @@ func TestAnInvalidLandlinePortMakesTheHubExitWithStatusOneAndAMessage(t *testing
 	t.Parallel()
 	bin, config := build(t), t.TempDir()
 	for _, bad := range []string{"99999", "abc", "0", "-1"} {
-		cmd := exec.Command(switchboardOf(bin))
+		cmd := exec.Command(serverOf(bin))
 		cmd.Env = append(isolatedEnv(config), "LANDLINE_SECRET="+secret, "LANDLINE_PORT="+bad)
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
@@ -1724,7 +1724,7 @@ func TestTheLogRecordsEachSendsResultAndALogWithoutResultLinesStillLoads(t *test
 func TestTheHubWarnsWhenItIsAskedToListenBeyondLocalhost(t *testing.T) {
 	t.Parallel()
 	bin, config := build(t), t.TempDir()
-	hub := exec.Command(switchboardOf(bin), "--addr", "0.0.0.0:0", "--log", filepath.Join(config, "log.jsonl"))
+	hub := exec.Command(serverOf(bin), "--addr", "0.0.0.0:0", "--log", filepath.Join(config, "log.jsonl"))
 	hub.Env = append(isolatedEnv(config), "LANDLINE_SECRET="+secret)
 	stderr := &syncBuffer{}
 	hub.Stderr = stderr
@@ -1734,8 +1734,8 @@ func TestTheHubWarnsWhenItIsAskedToListenBeyondLocalhost(t *testing.T) {
 	defer func() { hub.Process.Kill(); hub.Wait() }()
 	eventually(t, "the warning", func() bool { return strings.Contains(stderr.String(), "not a loopback address") })
 	for _, line := range strings.Split(stderr.String(), "\n") {
-		if strings.Contains(line, "not a loopback address") && !strings.Contains(line, "switchboard") {
-			t.Fatalf("the warning does not name the switchboard: %q", line)
+		if strings.Contains(line, "not a loopback address") && !strings.Contains(line, "server") {
+			t.Fatalf("the warning does not name the server: %q", line)
 		}
 	}
 }
@@ -1804,22 +1804,22 @@ func TestTheRemovedCommandsAreRefusedWithExitTwoAndTheUsageAndStartNothing(t *te
 	}
 }
 
-func TestTheSwitchboardHasNoHubMCPOrTUICommandAndAnUnknownCommandExitsTwoWithTheUsage(t *testing.T) {
+func TestTheServerHasNoHubMCPOrTUICommandAndAnUnknownCommandExitsTwoWithTheUsage(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
 	env := isolatedEnv(t.TempDir())
 	for _, args := range [][]string{{"mcp"}, {"hub"}, {"tui"}, {"server", "run"}, {"bogus"}, {"agents"}} {
-		result := runBin(t, switchboardOf(bin), env, args...)
-		if result.code != 2 || result.stdout != "" || !regexp.MustCompile(`landline[ -]switchboard`).MatchString(result.stderr) {
+		result := runBin(t, serverOf(bin), env, args...)
+		if result.code != 2 || result.stdout != "" || !regexp.MustCompile(`landline[ -]server`).MatchString(result.stderr) {
 			t.Errorf("%v: %+v", args, result)
 		}
 	}
-	if result := runBin(t, switchboardOf(bin), env, "version"); result.code != 0 || result.stderr != "" {
+	if result := runBin(t, serverOf(bin), env, "version"); result.code != 0 || result.stderr != "" {
 		t.Errorf("version: %+v", result)
 	}
 }
 
-func TestTheSwitchboardStartupLineSaysSwitchboardWhereItSaidHub(t *testing.T) {
+func TestTheServerStartupLineSaysServerWhereItSaidHub(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	var line string
@@ -1833,7 +1833,7 @@ func TestTheSwitchboardStartupLineSaysSwitchboardWhereItSaidHub(t *testing.T) {
 		return false
 	})
 	prefix := strings.ToLower(line[:strings.Index(line, "listening on")])
-	if !strings.Contains(prefix, "switchboard") || strings.Contains(prefix, "hub") {
+	if !strings.Contains(prefix, "server") || strings.Contains(prefix, "hub") {
 		t.Fatalf("the listening line: %q", line)
 	}
 }
@@ -1848,15 +1848,15 @@ func TestTheRemovedCommandsAndFlagsAreRefused(t *testing.T) {
 			t.Errorf("%s: %+v", command, result)
 		}
 	}
-	switchboard := switchboardOf(w.bin)
-	if result := runBin(t, switchboard, w.env, "--window", "1s"); result.code != 2 || !strings.Contains(result.stderr, "unknown or incomplete flag --window") {
+	server := serverOf(w.bin)
+	if result := runBin(t, server, w.env, "--window", "1s"); result.code != 2 || !strings.Contains(result.stderr, "unknown or incomplete flag --window") {
 		t.Errorf("--window: %+v", result)
 	}
 	if out, err := w.run("", "register", "--id", "bravo", "--harness", "codex", "--wake", "codex"); err == nil {
 		t.Errorf("--wake: %q", out)
 	}
 	for _, flag := range []string{"--state", "--retention"} {
-		if result := runBin(t, switchboard, w.env, flag, "1s"); result.code != 2 || !strings.Contains(result.stderr, "unknown or incomplete flag "+flag) {
+		if result := runBin(t, server, w.env, flag, "1s"); result.code != 2 || !strings.Contains(result.stderr, "unknown or incomplete flag "+flag) {
 			t.Errorf("%s: %+v", flag, result)
 		}
 	}
@@ -2192,7 +2192,7 @@ func TestServerUpRunsTheHubInTheBackgroundAndEveryCommandFindsItFromTheSavedConf
 	addr := freeAddr(t)
 	t.Cleanup(func() { runIn(t, bin, env, home, "server", "down") })
 	out, err := runIn(t, bin, env, home, "server", "up", "--addr", addr)
-	if err != nil || !strings.Contains(out, "the switchboard is running") {
+	if err != nil || !strings.Contains(out, "the server is running") {
 		t.Fatalf("up: %v %s", err, out)
 	}
 	config := filepath.Join(home, ".config", "landline", "config.toml")
@@ -2202,7 +2202,7 @@ func TestServerUpRunsTheHubInTheBackgroundAndEveryCommandFindsItFromTheSavedConf
 	if statErr != nil || info.Mode().Perm() != 0o600 || saved["host"] != savedHost || saved["port"] != savedPort || len(saved["secret"]) != 32 {
 		t.Fatalf("config %v %v %v", info, statErr, redacted(saved))
 	}
-	if again, _ := runIn(t, bin, env, home, "server", "up", "--addr", addr); !strings.Contains(again, "the switchboard is already running") {
+	if again, _ := runIn(t, bin, env, home, "server", "up", "--addr", addr); !strings.Contains(again, "the server is already running") {
 		t.Fatalf("a second up: %s", again)
 	}
 	if status, _ := runIn(t, bin, env, home, "server", "status"); !strings.Contains(status, "is running") {
@@ -2218,28 +2218,28 @@ func TestServerUpRunsTheHubInTheBackgroundAndEveryCommandFindsItFromTheSavedConf
 		t.Fatalf("the process did not register through the saved config: %s", agents)
 	}
 	data := filepath.Join(home, ".local", "share", "landline")
-	if hubOut, _ := os.ReadFile(filepath.Join(data, "switchboard.out")); !strings.Contains(string(hubOut), "listening on "+addr) {
-		t.Fatalf("switchboard.out: %s", hubOut)
+	if hubOut, _ := os.ReadFile(filepath.Join(data, "server.out")); !strings.Contains(string(hubOut), "listening on "+addr) {
+		t.Fatalf("server.out: %s", hubOut)
 	}
-	if info, _ := os.Stat(filepath.Join(data, "switchboard.out")); info == nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("switchboard.out mode %v", info)
+	if info, _ := os.Stat(filepath.Join(data, "server.out")); info == nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("server.out mode %v", info)
 	}
-	pidText, pidErr := os.ReadFile(filepath.Join(data, "switchboard.pid"))
+	pidText, pidErr := os.ReadFile(filepath.Join(data, "server.pid"))
 	if pidErr != nil {
-		t.Fatalf("switchboard.pid: %v", pidErr)
+		t.Fatalf("server.pid: %v", pidErr)
 	}
-	if ps, _ := exec.Command("ps", "-o", "command=", "-p", strings.TrimSpace(string(pidText))).Output(); !strings.Contains(string(ps), switchboardName) {
-		t.Fatalf("the process in switchboard.pid is %q, not %s", ps, switchboardName)
+	if ps, _ := exec.Command("ps", "-o", "command=", "-p", strings.TrimSpace(string(pidText))).Output(); !strings.Contains(string(ps), serverName) {
+		t.Fatalf("the process in server.pid is %q, not %s", ps, serverName)
 	}
 	for _, old := range []string{"hub.out", "hub.pid"} {
 		if _, err := os.Stat(filepath.Join(data, old)); err == nil {
 			t.Errorf("%s was written", old)
 		}
 	}
-	if down, err := runIn(t, bin, env, home, "server", "down"); err != nil || !strings.Contains(down, "the switchboard stopped") {
+	if down, err := runIn(t, bin, env, home, "server", "down"); err != nil || !strings.Contains(down, "the server stopped") {
 		t.Fatalf("down: %v %s", err, down)
 	}
-	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoSwitchboardRuns(status) {
+	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoServerRuns(status) {
 		t.Fatalf("status after down: %s", status)
 	}
 	if refused := p.tool("landline_agents", `{}`); !strings.Contains(refused, "landline server up") {
@@ -2265,8 +2265,8 @@ func TestServerInstallWritesTheLoginServiceFileWithoutTheSecretAndWithoutLoading
 	}
 	var path string
 	for _, candidate := range []string{
-		filepath.Join(home, "Library", "LaunchAgents", "dev.landline.switchboard.plist"),
-		filepath.Join(home, ".config", "systemd", "user", "landline-switchboard.service"),
+		filepath.Join(home, "Library", "LaunchAgents", "dev.landline.server.plist"),
+		filepath.Join(home, ".config", "systemd", "user", "landline-server.service"),
 	} {
 		if _, statErr := os.Stat(candidate); statErr == nil {
 			path = candidate
@@ -2284,11 +2284,11 @@ func TestServerInstallWritesTheLoginServiceFileWithoutTheSecretAndWithoutLoading
 		}
 	}
 	raw, _ := os.ReadFile(path)
-	if !containsPath(string(raw), switchboardOf(bin)) || strings.Contains(string(raw), "server run") || strings.Contains(string(raw), "landline hub") || strings.Contains(string(raw), "secret") {
+	if !containsPath(string(raw), serverOf(bin)) || strings.Contains(string(raw), "server run") || strings.Contains(string(raw), "landline hub") || strings.Contains(string(raw), "secret") {
 		t.Fatalf("service file:\n%s", raw)
 	}
-	if strings.HasSuffix(path, ".plist") && !strings.Contains(string(raw), "dev.landline.switchboard") {
-		t.Fatalf("the launchd label is not dev.landline.switchboard:\n%s", raw)
+	if strings.HasSuffix(path, ".plist") && !strings.Contains(string(raw), "dev.landline.server") {
+		t.Fatalf("the launchd label is not dev.landline.server:\n%s", raw)
 	}
 	if !strings.Contains(out, "launchctl") && !strings.Contains(out, "systemctl") {
 		t.Fatalf("the load command was not printed: %s", out)
@@ -2503,7 +2503,7 @@ func TestServerRestartReplacesTheHubProcessAtTheSameAddressAndForgetsEverySessio
 	}
 	out, err := h.run("server", "restart", "--addr", h.addr)
 	last := out[strings.LastIndex(strings.TrimSpace(out), "\n")+1:]
-	if err != nil || !regexp.MustCompile(`^the switchboard is running \(pid \d+\) at http://`+regexp.QuoteMeta(h.addr)+`(\.|$)`).MatchString(strings.TrimSpace(last)) {
+	if err != nil || !regexp.MustCompile(`^the server is running \(pid \d+\) at http://`+regexp.QuoteMeta(h.addr)+`(\.|$)`).MatchString(strings.TrimSpace(last)) {
 		t.Fatalf("restart: %v %q", err, out)
 	}
 	after := h.pid()
@@ -2532,7 +2532,7 @@ func TestServerRestartWithNoHubRunningJustStartsOne(t *testing.T) {
 	t.Parallel()
 	h := newBackgroundHub(t)
 	out, err := h.run("server", "restart", "--addr", h.addr)
-	if err != nil || !strings.Contains(out, "the switchboard is running") {
+	if err != nil || !strings.Contains(out, "the server is running") {
 		t.Fatalf("restart: %v %s", err, out)
 	}
 	if status, _ := h.run("server", "status"); !strings.Contains(status, "is running") || !strings.Contains(status, "http://"+h.addr) {
@@ -2968,7 +2968,7 @@ func projectOrderDiffersFromIDOrder(group []listedAgent) bool {
 	return fmt.Sprint(byProject) != fmt.Sprint(byID)
 }
 
-func TestLandlineAgentsJSONAgainstARealSwitchboardListsConnectedFirstThenWithAProjectThenProjectThenIDAndPrintsNoSecretOrToken(t *testing.T) {
+func TestLandlineAgentsJSONAgainstARealServerListsConnectedFirstThenWithAProjectThenProjectThenIDAndPrintsNoSecretOrToken(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	w.register("tango", "alpha")
@@ -3083,7 +3083,7 @@ func TestLandlineAgentsJSONAgainstARealSwitchboardListsConnectedFirstThenWithAPr
 	}
 }
 
-func TestLandlineAgentsFailsWithExitOneForAWrongSecretAndAnUnreachableSwitchboardWithoutEchoingTheSecret(t *testing.T) {
+func TestLandlineAgentsFailsWithExitOneForAWrongSecretAndAnUnreachableServerWithoutEchoingTheSecret(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	wrong := "wrong-secret-0123456789-abcdef"

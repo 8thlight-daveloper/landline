@@ -126,7 +126,7 @@ func TestTheToolCallsWaitForHello(t *testing.T) {
 		{"landline/report", `{"id":"d-1","ok":true}`},
 	} {
 		code, message := p.failure(call.method, call.params)
-		if code != -32002 || message != "this session has not reached the Landline switchboard yet" {
+		if code != -32002 || message != "this session has not reached the Landline server yet" {
 			t.Errorf("%s before hello: %v %q", call.method, code, message)
 		}
 	}
@@ -161,7 +161,7 @@ func TestAPluginSessionRegistersAtHelloWithItsClaimsAndOnlyTheFoldersBaseName(t 
 	}
 	raw, _ := json.Marshal(p.result("landline/agents", `{}`))
 	if strings.Contains(string(raw), folder) {
-		t.Fatalf("the full folder path reached the switchboard: %s", raw)
+		t.Fatalf("the full folder path reached the server: %s", raw)
 	}
 	w.waitState(id, "connected")
 }
@@ -185,7 +185,7 @@ func TestAPluginSendsToAnAgentThatGetsItWithThePluginAsSender(t *testing.T) {
 	}
 }
 
-func TestASendTheSwitchboardRefusesIsMinus32003WithItsText(t *testing.T) {
+func TestASendTheServerRefusesIsMinus32003WithItsText(t *testing.T) {
 	t.Parallel()
 	w := start(t)
 	w.register("bravo")

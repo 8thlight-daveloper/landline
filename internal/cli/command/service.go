@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	LaunchdLabel = "dev.landline.switchboard"
-	SystemdUnit  = "landline-switchboard.service"
+	LaunchdLabel = "dev.landline.server"
+	SystemdUnit  = "landline-server.service"
 )
 
 func LaunchdPlist(binary, dataDir string) string {
@@ -34,13 +34,13 @@ func LaunchdPlist(binary, dataDir string) string {
   <string>%s</string>
 </dict>
 </plist>
-`, LaunchdLabel, esc(binary), esc(filepath.Join(dataDir, "switchboard.out")), esc(filepath.Join(dataDir, "switchboard.out")))
+`, LaunchdLabel, esc(binary), esc(filepath.Join(dataDir, "server.out")), esc(filepath.Join(dataDir, "server.out")))
 }
 
 func SystemdUnitFile(binary string) string {
 	quoted := strings.ReplaceAll(strings.ReplaceAll(binary, `\`, `\\`), `"`, `\"`)
 	return fmt.Sprintf(`[Unit]
-Description=Landline switchboard, a shared line for coding agents
+Description=Landline server, a shared line for coding agents
 
 [Service]
 ExecStart="%s"

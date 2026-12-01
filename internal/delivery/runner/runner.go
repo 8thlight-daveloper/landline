@@ -18,7 +18,7 @@ const (
 
 var errAlreadyReported = errors.New("the delivery was already reported")
 
-type Switchboard interface {
+type Server interface {
 	Deliveries(ctx context.Context, handle func(model.Delivery)) error
 	Report(id string, report model.DeliveryReport) error
 }
@@ -26,7 +26,7 @@ type Switchboard interface {
 type Handler func(delivery model.Delivery, readAt time.Time, report func(model.DeliveryReport) error)
 
 type Options struct {
-	Switchboard Switchboard
+	Server      Server
 	Handle      Handler
 	Gone        func(error) bool
 	Backoff     func(attempt int) time.Duration
@@ -63,7 +63,7 @@ func (r *Runner) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		opened := r.options.Now()
 		var delivered atomic.Bool
-		err := r.options.Switchboard.Deliveries(ctx, func(delivery model.Delivery) {
+		err := r.options.Server.Deliveries(ctx, func(delivery model.Delivery) {
 			delivered.Store(true)
 			r.options.Handle(delivery, r.options.Now(), r.reporter(delivery.ID))
 		})
@@ -90,7 +90,7 @@ func (r *Runner) reporter(id string) func(model.DeliveryReport) error {
 		if !used.CompareAndSwap(false, true) {
 			return errAlreadyReported
 		}
-		err := r.options.Switchboard.Report(id, report)
+		err := r.options.Server.Report(id, report)
 		if err != nil && r.options.Gone != nil && r.options.Gone(err) {
 			return fmt.Errorf("%w: %w", model.ErrDeliveryGone, err)
 		}

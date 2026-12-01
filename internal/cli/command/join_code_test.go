@@ -55,7 +55,7 @@ func TestAJoinThatCannotSaveRestoresTheEarlierKeyAndConfig(t *testing.T) {
 	}
 }
 
-func TestAJoinRefusesAMachineNameThatTheSwitchboardRuleDoesNotAllow(t *testing.T) {
+func TestAJoinRefusesAMachineNameThatTheServerRuleDoesNotAllow(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	var out, errOut strings.Builder
@@ -120,7 +120,7 @@ func TestAJoinWithAnEmptyCodeIsRefusedAndDoesNotAskForASecret(t *testing.T) {
 	for _, args := range [][]string{{"join", "host.example:8787", "--code="}, {"join", "host.example:8787", "--code", ""}} {
 		var out, errOut strings.Builder
 		env := joinEnv(t.TempDir(), &out, &errOut)
-		if code := Run(args, env); code != 1 || !strings.Contains(errOut.String(), "invite code is empty") || strings.Contains(errOut.String(), "Switchboard secret:") {
+		if code := Run(args, env); code != 1 || !strings.Contains(errOut.String(), "invite code is empty") || strings.Contains(errOut.String(), "Server secret:") {
 			t.Fatalf("%v: %d %s", args, code, errOut.String())
 		}
 	}

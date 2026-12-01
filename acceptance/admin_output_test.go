@@ -12,7 +12,7 @@ import (
 
 const hostileField = "alpha\x1b[2J\x1b]0;owned\x07\tbravo\nlandline server revoke --all\rend"
 
-func startHostileAdminSwitchboard(t *testing.T) (string, string) {
+func startHostileAdminServer(t *testing.T) (string, string) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -31,7 +31,7 @@ func startHostileAdminSwitchboard(t *testing.T) (string, string) {
 	return host, port
 }
 
-func startMalformedHeaderSwitchboard(t *testing.T) (string, string) {
+func startMalformedHeaderServer(t *testing.T) (string, string) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -65,7 +65,7 @@ func uncleanOutsideLineEnds(text string) bool {
 	return strings.ContainsFunc(strings.ReplaceAll(text, "\n", ""), unclean)
 }
 
-func TestAdministrationCommandsPrintEveryValueFromTheSwitchboardCleanedOnOneLine(t *testing.T) {
+func TestAdministrationCommandsPrintEveryValueFromTheServerCleanedOnOneLine(t *testing.T) {
 	t.Parallel()
 	bin := build(t)
 	cases := map[string]struct {
@@ -73,11 +73,11 @@ func TestAdministrationCommandsPrintEveryValueFromTheSwitchboardCleanedOnOneLine
 		args  []string
 		lines int
 	}{
-		"server machines rows":          {startHostileAdminSwitchboard, []string{"server", "machines"}, 1},
-		"server invite code":            {startHostileAdminSwitchboard, []string{"server", "invite", "--name", "bravo"}, 1},
-		"a refusal message":             {startHostileAdminSwitchboard, []string{"server", "revoke", "bravo"}, 1},
-		"an error with no message":      {startMalformedHeaderSwitchboard, []string{"server", "revoke", "bravo"}, 1},
-		"an error with no message, all": {startMalformedHeaderSwitchboard, []string{"server", "machines"}, 1},
+		"server machines rows":          {startHostileAdminServer, []string{"server", "machines"}, 1},
+		"server invite code":            {startHostileAdminServer, []string{"server", "invite", "--name", "bravo"}, 1},
+		"a refusal message":             {startHostileAdminServer, []string{"server", "revoke", "bravo"}, 1},
+		"an error with no message":      {startMalformedHeaderServer, []string{"server", "revoke", "bravo"}, 1},
+		"an error with no message, all": {startMalformedHeaderServer, []string{"server", "machines"}, 1},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestAdministrationCommandsPrintEveryValueFromTheSwitchboardCleanedOnOneLine
 			home, env := secretHomeFor(t, host, port)
 			out, _ := runIn(t, bin, env, home, c.args...)
 			if !strings.Contains(out, "alpha") || !strings.Contains(out, "bravo") {
-				t.Errorf("%v: the switchboard's value is not shown: %q", c.args, out)
+				t.Errorf("%v: the server's value is not shown: %q", c.args, out)
 			}
 			if got := strings.Count(strings.TrimRight(out, "\n"), "\n") + 1; got != c.lines {
 				t.Errorf("%v: %d lines, want %d: %q", c.args, got, c.lines, out)
@@ -96,7 +96,7 @@ func TestAdministrationCommandsPrintEveryValueFromTheSwitchboardCleanedOnOneLine
 				body = strings.ReplaceAll(out, "\t", " ")
 			}
 			if uncleanOutsideLineEnds(body) {
-				t.Errorf("%v: a control character from the switchboard reached the terminal: %q", c.args, out)
+				t.Errorf("%v: a control character from the server reached the terminal: %q", c.args, out)
 			}
 		})
 	}

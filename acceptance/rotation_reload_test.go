@@ -50,9 +50,9 @@ func (c *configuredHome) acceptsOnMachines(secretText string) bool {
 
 func (c *configuredHome) lockedPid() int {
 	c.t.Helper()
-	pid, err := strconv.Atoi(strings.TrimSpace(readFileOrFail(c.t, c.dataFile("switchboard.lock"))))
+	pid, err := strconv.Atoi(strings.TrimSpace(readFileOrFail(c.t, c.dataFile("server.lock"))))
 	if err != nil {
-		c.t.Fatalf("switchboard.lock does not hold a process id: %v", err)
+		c.t.Fatalf("server.lock does not hold a process id: %v", err)
 	}
 	return pid
 }
@@ -67,7 +67,7 @@ func (c *configuredHome) agentToken(id string) string {
 	return answer.Token
 }
 
-func TestRotateSecretReloadsTheRunningSwitchboardWithoutAStartPeriodAndEndsEveryAgentToken(t *testing.T) {
+func TestRotateSecretReloadsTheRunningServerWithoutAStartPeriodAndEndsEveryAgentToken(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	c.mustLandline("server", "up")
@@ -79,11 +79,11 @@ func TestRotateSecretReloadsTheRunningSwitchboardWithoutAStartPeriodAndEndsEvery
 	pid := c.lockedPid()
 
 	result := c.landline("server", "rotate-secret")
-	if result.code != 0 || !strings.Contains(result.stdout, "rotated the switchboard secret. Every agent must register again.") {
+	if result.code != 0 || !strings.Contains(result.stdout, "rotated the server secret. Every agent must register again.") {
 		t.Fatalf("rotate-secret: %+v", result)
 	}
 	if got := c.lockedPid(); got != pid {
-		t.Errorf("the switchboard was replaced: pid %d before, %d after", pid, got)
+		t.Errorf("the server was replaced: pid %d before, %d after", pid, got)
 	}
 	fresh := c.savedSecret()
 	if fresh == old || !c.acceptsOnMachines(fresh) || c.acceptsOnMachines(old) {
@@ -100,12 +100,12 @@ func TestRotateSecretReloadsTheRunningSwitchboardWithoutAStartPeriodAndEndsEvery
 	}
 }
 
-func TestRotateSecretWithNoSwitchboardRunningSavesStartsOneAndSucceeds(t *testing.T) {
+func TestRotateSecretWithNoServerRunningSavesStartsOneAndSucceeds(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	old := c.savedSecret()
 	result := c.landline("server", "rotate-secret")
-	if result.code != 0 || !strings.Contains(result.stdout, "rotated the switchboard secret") {
+	if result.code != 0 || !strings.Contains(result.stdout, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %+v", result)
 	}
 	fresh := c.savedSecret()
@@ -128,13 +128,13 @@ func startInGroup(t *testing.T, cmd *exec.Cmd) {
 	})
 }
 
-func TestRotateSecretUnderASupervisorThatRestartsTheSwitchboardReportsSuccessOnlyWhenTheNewSecretWorks(t *testing.T) {
+func TestRotateSecretUnderASupervisorThatRestartsTheServerReportsSuccessOnlyWhenTheNewSecretWorks(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
-	supervisor := exec.Command("sh", "-c", `while :; do "$0"; sleep 0.2; done`, switchboardOf(c.bin))
+	supervisor := exec.Command("sh", "-c", `while :; do "$0"; sleep 0.2; done`, serverOf(c.bin))
 	supervisor.Env, supervisor.Dir = c.env, c.home
 	startInGroup(t, supervisor)
-	eventually(t, "the supervised switchboard listens", func() bool { return answers(c.addr) })
+	eventually(t, "the supervised server listens", func() bool { return answers(c.addr) })
 	old := c.savedSecret()
 	result := c.landline("server", "rotate-secret")
 	time.Sleep(time.Second)
@@ -148,22 +148,22 @@ func TestRotateSecretUnderASupervisorThatRestartsTheSwitchboardReportsSuccessOnl
 	}
 }
 
-func TestRotateSecretExitsOneAndSaysSoWhenTheSwitchboardKeepsTheOldSecret(t *testing.T) {
+func TestRotateSecretExitsOneAndSaysSoWhenTheServerKeepsTheOldSecret(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(c *configuredHome){
 		"its environment sets LANDLINE_SECRET": func(c *configuredHome) {
 			c.env = withEnv(c.env, "LANDLINE_SECRET="+c.savedSecret())
-			c.startSwitchboard()
+			c.startServer()
 			c.env = withEnv(c.env, "LANDLINE_SECRET=")
 		},
 		"the process in the lock file ignores SIGHUP": func(c *configuredHome) {
 			wrapper := exec.Command("sh", "-c", `trap "" HUP; "$0" & child=$!; while [ ! -s "$1" ]; do sleep 0.05; done; sleep 0.3; printf %s $$ > "$1"; wait $child`,
-				switchboardOf(c.bin), c.dataFile("switchboard.lock"))
+				serverOf(c.bin), c.dataFile("server.lock"))
 			wrapper.Env, wrapper.Dir = c.env, c.home
 			startInGroup(c.t, wrapper)
-			eventually(c.t, "the wrapped switchboard listens", func() bool { return answers(c.addr) })
+			eventually(c.t, "the wrapped server listens", func() bool { return answers(c.addr) })
 			eventually(c.t, "the wrapper names itself in the lock file", func() bool {
-				return strings.TrimSpace(readFileOrFail(c.t, c.dataFile("switchboard.lock"))) == strconv.Itoa(wrapper.Process.Pid)
+				return strings.TrimSpace(readFileOrFail(c.t, c.dataFile("server.lock"))) == strconv.Itoa(wrapper.Process.Pid)
 			})
 		},
 	}
@@ -177,7 +177,7 @@ func TestRotateSecretExitsOneAndSaysSoWhenTheSwitchboardKeepsTheOldSecret(t *tes
 			result := c.landline("server", "rotate-secret")
 			said := result.stdout + result.stderr
 			fresh := c.savedSecret()
-			if result.code != 1 || strings.Contains(said, "rotated the switchboard secret") {
+			if result.code != 1 || strings.Contains(said, "rotated the server secret") {
 				t.Errorf("rotate-secret: %d %q, want 1 and no success line", result.code, said)
 			}
 			for _, want := range []string{"config.toml", c.addr} {
@@ -198,7 +198,7 @@ func TestRotateSecretExitsOneAndSaysSoWhenTheSwitchboardKeepsTheOldSecret(t *tes
 	}
 }
 
-func TestASwitchboardThatGetsSIGHUPWithAnUnreadableConfigOrNoSecretKeepsTheOldSecretAndRuns(t *testing.T) {
+func TestAServerThatGetsSIGHUPWithAnUnreadableConfigOrNoSecretKeepsTheOldSecretAndRuns(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(c *configuredHome){
 		"an unreadable config.toml": func(c *configuredHome) {
@@ -218,33 +218,33 @@ func TestASwitchboardThatGetsSIGHUPWithAnUnreadableConfigOrNoSecretKeepsTheOldSe
 			c.mustLandline("server", "up")
 			old := c.savedSecret()
 			pid := c.lockedPid()
-			before := c.switchboardOut()
+			before := c.serverOut()
 			spoil(c)
 			if err := syscall.Kill(pid, syscall.SIGHUP); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(500 * time.Millisecond)
 			if syscall.Kill(pid, 0) != nil || !answers(c.addr) {
-				t.Fatalf("the switchboard stopped on SIGHUP")
+				t.Fatalf("the server stopped on SIGHUP")
 			}
 			if !c.acceptsOnMachines(old) {
-				t.Errorf("the switchboard no longer accepts the secret it had")
+				t.Errorf("the server no longer accepts the secret it had")
 			}
-			added := strings.TrimPrefix(c.switchboardOut(), before)
+			added := strings.TrimPrefix(c.serverOut(), before)
 			if lines := strings.Split(strings.TrimSpace(added), "\n"); strings.TrimSpace(added) == "" || len(lines) != 1 {
-				t.Errorf("the switchboard printed %q on SIGHUP, want one line", added)
+				t.Errorf("the server printed %q on SIGHUP, want one line", added)
 			}
 		})
 	}
 }
 
-func TestAStatusProbeHoldingASharedLockWhenTheSwitchboardStartsDoesNotMakeTheStartFail(t *testing.T) {
+func TestAStatusProbeHoldingASharedLockWhenTheServerStartsDoesNotMakeTheStartFail(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	if err := os.MkdirAll(c.dataDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	probe, err := os.OpenFile(filepath.Join(c.dataDir(), "switchboard.lock"), os.O_RDONLY|os.O_CREATE, 0o600)
+	probe, err := os.OpenFile(filepath.Join(c.dataDir(), "server.lock"), os.O_RDONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestAStatusProbeHoldingASharedLockWhenTheSwitchboardStartsDoesNotMakeTheSta
 		syscall.Flock(fd, syscall.LOCK_UN)
 	}()
 	defer func() { <-released }()
-	c.startSwitchboard()
+	c.startServer()
 }
 
 func TestAReloadEndsObserverAndMachineAgentTokensAndKeepsTheSignaturesItRemembers(t *testing.T) {
@@ -306,7 +306,7 @@ func TestAReloadReadsOnlyTheSecretAndKeepsTheSignatureWindowItStartedWith(t *tes
 		t.Fatalf("rotate-secret: %+v", result)
 	}
 	if status := h.signedStatus(m, time.Now().Unix()+3, "GET", "/v1/build", nil); status != http.StatusOK {
-		t.Errorf("after a reload, a request timed 3 seconds ahead answered %d, so the switchboard took the 1s signature-window from config.toml instead of keeping its 5s", status)
+		t.Errorf("after a reload, a request timed 3 seconds ahead answered %d, so the server took the 1s signature-window from config.toml instead of keeping its 5s", status)
 	}
 }
 
@@ -323,7 +323,7 @@ func TestRotateSecretWhoseSignalCannotBeSentSaysSoAtOnce(t *testing.T) {
 	t.Parallel()
 	c := newConfiguredHome(t, "")
 	pid := deadPid(t)
-	lockPath := c.writeDataFile("switchboard.lock", strconv.Itoa(pid))
+	lockPath := c.writeDataFile("server.lock", strconv.Itoa(pid))
 	lock, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestRotateSecretWhoseSignalCannotBeSentSaysSoAtOnce(t *testing.T) {
 	took := time.Since(began)
 	said := result.stdout + result.stderr
 	c.checkTheNewSecretStaysSaved(old, said)
-	if result.code != 1 || strings.Contains(said, "rotated the switchboard secret") || !strings.Contains(said, strconv.Itoa(pid)) {
+	if result.code != 1 || strings.Contains(said, "rotated the server secret") || !strings.Contains(said, strconv.Itoa(pid)) {
 		t.Errorf("rotate-secret with a locked pid that cannot be signalled: %d %q, want 1 and a message that names process %d", result.code, said, pid)
 	}
 	if took > 3*time.Second || strings.Contains(said, "still uses the old one") {

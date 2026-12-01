@@ -27,11 +27,11 @@ var (
 	ErrUnknownMachine  = errors.New("no machine has that name")
 	ErrBadSignature    = errors.New("the machine signature does not verify")
 	ErrReplayed        = errors.New("the machine signature was already used")
-	ErrBeforeStart     = errors.New("the signature is timed before the switchboard started")
+	ErrBeforeStart     = errors.New("the signature is timed before the server started")
 )
 
 type ClockSkewError struct{ Seconds int64 }
 
 func (e *ClockSkewError) Error() string {
-	return fmt.Sprintf("the clock of this machine differs from the switchboard's by %d seconds. Set the clock", e.Seconds)
+	return fmt.Sprintf("the clock of this machine differs from the server's by %d seconds. Set the clock", e.Seconds)
 }

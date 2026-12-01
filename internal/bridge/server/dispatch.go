@@ -14,7 +14,7 @@ const (
 	methodPing       = "ping"
 
 	identityFlagMessage = "--as and LANDLINE_AS do not apply to the bridge"
-	notReachedMessage   = "this session has not reached the Landline switchboard yet"
+	notReachedMessage   = "this session has not reached the Landline server yet"
 )
 
 var bridgeMethods = map[string]bool{

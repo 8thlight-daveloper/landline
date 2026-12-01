@@ -118,7 +118,7 @@ func TestAgentsReportsARefusedSecretWithoutPrintingIt(t *testing.T) {
 	server := httptest.NewServer(newStubHub("right-right-right-right"))
 	defer server.Close()
 	_, err := New(server.URL, "wrong-wrong-wrong-wrong").Agents()
-	if err == nil || !strings.Contains(err.Error(), "refused the switchboard secret") || strings.Contains(err.Error(), "wrong-wrong") {
+	if err == nil || !strings.Contains(err.Error(), "refused the server secret") || strings.Contains(err.Error(), "wrong-wrong") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -132,13 +132,13 @@ func TestAgentsReportsARefusedMachineKeyAndSaysToJoinAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = NewWith(server.URL, Credential{Machine: "linux-box", Key: key}).Agents()
-	if err == nil || !strings.Contains(err.Error(), "refused this machine's key") || !strings.Contains(err.Error(), "--code") || strings.Contains(err.Error(), "switchboard secret") {
+	if err == nil || !strings.Contains(err.Error(), "refused this machine's key") || !strings.Contains(err.Error(), "--code") || strings.Contains(err.Error(), "server secret") {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestAgentsNeedsASecret(t *testing.T) {
-	if _, err := New("http://127.0.0.1:1", "").Agents(); err != ErrNoSecret || !strings.Contains(ErrNoSecret.Error(), "there is no switchboard credential") {
+	if _, err := New("http://127.0.0.1:1", "").Agents(); err != ErrNoSecret || !strings.Contains(ErrNoSecret.Error(), "there is no server credential") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -148,7 +148,7 @@ func TestAgentsSaysWhenTheHubIsUnreachable(t *testing.T) {
 	address := server.URL
 	server.Close()
 	_, err := New(address, "s3cret-s3cret-s3cret").Agents()
-	if err == nil || !strings.Contains(err.Error(), "cannot reach the switchboard at "+address) {
+	if err == nil || !strings.Contains(err.Error(), "cannot reach the server at "+address) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestAgentsFailsWithinTheTimeoutWhenTheHubNeverAnswers(t *testing.T) {
 	client := newWithTimeout(server.URL, "s3cret-s3cret-s3cret", 100*time.Millisecond)
 	start := time.Now()
 	_, err := client.Agents()
-	if err == nil || !strings.Contains(err.Error(), "cannot reach the switchboard") {
+	if err == nil || !strings.Contains(err.Error(), "cannot reach the server") {
 		t.Fatalf("got %v", err)
 	}
 	if took := time.Since(start); took > 2*time.Second {
@@ -213,7 +213,7 @@ func TestAgentsRejectsAnAnswerOverTheLimitWithAnExplicitError(t *testing.T) {
 	server := oversizedHub(maxResponseBytes + 1)
 	defer server.Close()
 	_, err := New(server.URL, "s3cret-s3cret-s3cret").Agents()
-	if err == nil || !strings.Contains(err.Error(), "the switchboard answered with more than 8 MiB") {
+	if err == nil || !strings.Contains(err.Error(), "the server answered with more than 8 MiB") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -249,7 +249,7 @@ func TestARedirectIsAnErrorThatNeverEchoesLocationAndIsNeverFollowed(t *testing.
 		client := New(server.URL, "s3cret-s3cret-s3cret")
 		_, err := client.Agents()
 		server.Close()
-		want := "the switchboard at " + strings.TrimPrefix(server.URL, "http://") + " answered with a redirect, which Landline does not follow"
+		want := "the server at " + strings.TrimPrefix(server.URL, "http://") + " answered with a redirect, which Landline does not follow"
 		if err == nil || err.Error() != want || strings.Contains(err.Error(), "pwned") {
 			t.Fatalf("%d: got %v, want %q", status, err, want)
 		}
@@ -342,7 +342,7 @@ func TestAnAnswerOneHundredTimesTheLimitIsRejectedWithoutReadingItAll(t *testing
 	defer server.Close()
 	start := time.Now()
 	_, err := New(server.URL, "s3cret-s3cret-s3cret").Agents()
-	if err == nil || err.Error() != "the switchboard answered with more than 8 MiB" {
+	if err == nil || err.Error() != "the server answered with more than 8 MiB" {
 		t.Fatalf("got %v", err)
 	}
 	if took := time.Since(start); took > 3*time.Second {
@@ -358,7 +358,7 @@ func TestASecretWithAControlCharacterIsRefusedWithoutEchoingIt(t *testing.T) {
 	defer server.Close()
 	for _, secret := range []string{"s3cret\nx-injected: 1", "s3cret\x00", "s3cret\x1b[2J", "s3cret\r"} {
 		_, err := New(server.URL, secret).Agents()
-		if err == nil || err.Error() != "the switchboard secret contains a control character" || strings.Contains(err.Error(), "s3cret") {
+		if err == nil || err.Error() != "the server secret contains a control character" || strings.Contains(err.Error(), "s3cret") {
 			t.Fatalf("%q: got %v", secret, err)
 		}
 	}
@@ -405,7 +405,7 @@ func TestTheOldKeysNameAndLabelAreNotAliasesForIDAndProject(t *testing.T) {
 	}
 }
 
-func TestAgentsReadsTheSavedSecretAgainWhenTheSwitchboardRefusesTheToken(t *testing.T) {
+func TestAgentsReadsTheSavedSecretAgainWhenTheServerRefusesTheToken(t *testing.T) {
 	hub := newStubHub("old-secret-0123456789")
 	server := httptest.NewServer(hub)
 	defer server.Close()

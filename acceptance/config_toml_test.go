@@ -207,12 +207,12 @@ func TestServerUpWithNoFlagsListensOnTheSavedHostAndPort(t *testing.T) {
 	writeConfigFile(t, home, "config.toml", tomlFor(host, port, joinedSecret+joinedSecret))
 	env = withFreePort(t, env)
 	out, err := runIn(t, bin, env, home, "server", "up")
-	if err != nil || !strings.Contains(out, "the switchboard is running") || !strings.Contains(out, "http://"+net.JoinHostPort(host, port)) {
+	if err != nil || !strings.Contains(out, "the server is running") || !strings.Contains(out, "http://"+net.JoinHostPort(host, port)) {
 		t.Fatalf("up: %v %s", err, out)
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "switchboard.out"))
+	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
 	if !strings.Contains(string(hubOut), "listening on "+net.JoinHostPort(host, port)) {
-		t.Fatalf("switchboard.out: %s", hubOut)
+		t.Fatalf("server.out: %s", hubOut)
 	}
 	listensAt(t, host, port)
 }
@@ -223,19 +223,19 @@ func TestServerUpOnANonLoopbackAddressThisMachineOwnsStartsStopsAndStartsAgainFr
 	bin, home, env := serverEnv(t)
 	env = withFreePort(t, env)
 	port := freePort(t)
-	if out, err := runIn(t, bin, env, home, "server", "up", "--addr", net.JoinHostPort(own, port)); err != nil || !strings.Contains(out, "the switchboard is running") {
+	if out, err := runIn(t, bin, env, home, "server", "up", "--addr", net.JoinHostPort(own, port)); err != nil || !strings.Contains(out, "the server is running") {
 		t.Fatalf("first up: %v %s", err, out)
 	}
 	listensAt(t, own, port)
-	if out, err := runIn(t, bin, env, home, "server", "down"); err != nil || !strings.Contains(out, "the switchboard stopped") {
+	if out, err := runIn(t, bin, env, home, "server", "down"); err != nil || !strings.Contains(out, "the server stopped") {
 		t.Fatalf("down: %v %s", err, out)
 	}
 	out, err := runIn(t, bin, env, home, "server", "up")
-	if err != nil || !strings.Contains(out, "the switchboard is running") || strings.Contains(out, "joined") {
+	if err != nil || !strings.Contains(out, "the server is running") || strings.Contains(out, "joined") {
 		t.Fatalf("up after down: %v %s", err, out)
 	}
 	listensAt(t, own, port)
-	if out, err := runIn(t, bin, env, home, "server", "restart"); err != nil || !strings.Contains(out, "the switchboard is running") {
+	if out, err := runIn(t, bin, env, home, "server", "restart"); err != nil || !strings.Contains(out, "the server is running") {
 		t.Fatalf("restart: %v %s", err, out)
 	}
 	listensAt(t, own, port)
@@ -249,7 +249,7 @@ func TestServerUpOnAHostThisMachineDoesNotOwnFailsToBindNamesTheAddressAndSavesN
 	if exitCodeOf(err) != 1 || !strings.Contains(out, "cannot listen on "+unownedAddress+":"+port+":") {
 		t.Fatalf("up: %v %s", err, out)
 	}
-	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoSwitchboardRuns(status) {
+	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoServerRuns(status) {
 		t.Errorf("status: %s", status)
 	}
 	if _, statErr := os.Stat(configTomlOf(home)); statErr == nil {
@@ -272,7 +272,7 @@ func TestServerUpOnAPortThatIsTakenFailsToBindNamesTheAddressAndSavesNoHostOrPor
 	if exitCodeOf(runErr) != 1 || !strings.Contains(out, "cannot listen on "+addr+":") {
 		t.Fatalf("up: %v %s", runErr, out)
 	}
-	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoSwitchboardRuns(status) {
+	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoServerRuns(status) {
 		t.Errorf("status: %s", status)
 	}
 	if _, statErr := os.Stat(configTomlOf(home)); statErr == nil {
@@ -314,7 +314,7 @@ func TestAFailedRestartBindLeavesTheSavedHostAndPortUnchanged(t *testing.T) {
 	}
 }
 
-func TestTheSwitchboardShowsTheHostAsGivenTheAddressItBoundAndEveryOtherAddressTheNameResolvesTo(t *testing.T) {
+func TestTheServerShowsTheHostAsGivenTheAddressItBoundAndEveryOtherAddressTheNameResolvesTo(t *testing.T) {
 	t.Parallel()
 	bin, home, env := serverEnv(t)
 	port := freePort(t)
@@ -324,7 +324,7 @@ func TestTheSwitchboardShowsTheHostAsGivenTheAddressItBoundAndEveryOtherAddressT
 	if values, _ := readTomlValues(t, configTomlOf(home)); values["host"] != "localhost" || values["port"] != port {
 		t.Errorf("config.toml holds %v, want the host as given", redacted(values))
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "switchboard.out"))
+	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
 	var line string
 	for _, each := range strings.Split(string(hubOut), "\n") {
 		if strings.Contains(each, "listening on") {
@@ -359,9 +359,9 @@ func TestTheHostFlagIsTheAgentLabelAndNeverTheSavedHost(t *testing.T) {
 	if values, _ := readTomlValues(t, configTomlOf(home)); values["host"] != host || values["port"] != port {
 		t.Errorf("config.toml holds %v, want host %s and port %s", redacted(values), host, port)
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "switchboard.out"))
+	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
 	if !strings.Contains(string(hubOut), `host "label-machine"`) {
-		t.Errorf("--host no longer labels the switchboard:\n%s", hubOut)
+		t.Errorf("--host no longer labels the server:\n%s", hubOut)
 	}
 }
 
@@ -417,7 +417,7 @@ func TestServerJoinRefusesAnHTTPSAddressSaysLandlineSpeaksHTTPOnlyAndSavesNothin
 	}
 }
 
-func TestServerUpOnAMachineThatJoinedAnotherSwitchboardFailsToBindAndSaysConfigTomlNamesSwitchboardElsewhere(t *testing.T) {
+func TestServerUpOnAMachineThatJoinedAnotherServerFailsToBindAndSaysConfigTomlNamesServerElsewhere(t *testing.T) {
 	t.Parallel()
 	bin, home, env := serverEnv(t)
 	joinEnv := append(append([]string{}, env...), "LANDLINE_SECRET="+joinedSecret)
@@ -427,7 +427,7 @@ func TestServerUpOnAMachineThatJoinedAnotherSwitchboardFailsToBindAndSaysConfigT
 	before, _ := os.ReadFile(configTomlOf(home))
 	env = withFreePort(t, env)
 	out, err := runIn(t, bin, env, home, "server", "up")
-	if exitCodeOf(err) != 1 || !strings.Contains(out, "cannot listen on "+unresolvableHost+":8787") || !strings.Contains(out, "config.toml") || strings.Contains(out, "this machine joined the switchboard") {
+	if exitCodeOf(err) != 1 || !strings.Contains(out, "cannot listen on "+unresolvableHost+":8787") || !strings.Contains(out, "config.toml") || strings.Contains(out, "this machine joined the server") {
 		t.Fatalf("up after join: %v %s", err, out)
 	}
 	if after, _ := os.ReadFile(configTomlOf(home)); string(after) != string(before) {
@@ -440,12 +440,12 @@ func TestRotateSecretChangesOnlyTheSecretLineKeepsCommentsBlankLinesAndUnknownKe
 	bin, home, env := serverEnv(t)
 	host, port := hostAndPort(t, freeAddr(t))
 	old := strings.Repeat("a", 32)
-	content := "# the switchboard on this machine\n\nsecret = \"" + old + "\"\nhost = \"" + host + "\"\nport = " + port + "\n# a note for later\nextra = \"kept\"\n"
+	content := "# the server on this machine\n\nsecret = \"" + old + "\"\nhost = \"" + host + "\"\nport = " + port + "\n# a note for later\nextra = \"kept\"\n"
 	writeConfigFile(t, home, "config.toml", content)
 	if err := os.Chmod(configTomlOf(home), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	raw, _ := os.ReadFile(configTomlOf(home))
@@ -475,14 +475,14 @@ func TestRotateSecretRefusesWhenTheSavedHostIsNotThisMachinesAndChangesNothing(t
 	writeConfigFile(t, home, "config.toml", tomlFor(unresolvableHost, "8787", joinedSecret+joinedSecret))
 	before, _ := os.ReadFile(configTomlOf(home))
 	out, err := runIn(t, bin, env, home, "server", "rotate-secret")
-	if exitCodeOf(err) != 1 || strings.Contains(out, "rotated the switchboard secret") {
+	if exitCodeOf(err) != 1 || strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	if after, _ := os.ReadFile(configTomlOf(home)); string(after) != string(before) {
 		t.Errorf("config.toml changed:\n%s\nwas:\n%s", scrub(string(after)), scrub(string(before)))
 	}
-	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoSwitchboardRuns(status) {
-		t.Errorf("a switchboard is running: %s", status)
+	if status, _ := runIn(t, bin, env, home, "server", "status"); !saysNoServerRuns(status) {
+		t.Errorf("a server is running: %s", status)
 	}
 }
 
@@ -492,7 +492,7 @@ func TestRotateSecretOnAnAddressThisMachineOwnsThatIsNotLoopbackRotatesAndStarts
 	bin, home, env := serverEnv(t)
 	port := freePort(t)
 	writeConfigFile(t, home, "config.toml", tomlFor(own, port, strings.Repeat("e", 32)))
-	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	if values, _ := readTomlValues(t, configTomlOf(home)); len(values["secret"]) != 32 || values["secret"] == strings.Repeat("e", 32) {
@@ -536,7 +536,7 @@ func TestRotateSecretRunsWhenTheSavedHostIsANameThatResolvesToAnAddressOfThisMac
 	bin, home, env := serverEnv(t)
 	old, port := strings.Repeat("f", 32), freePort(t)
 	writeConfigFile(t, home, "config.toml", tomlFor(name, port, old))
-	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); err != nil || !strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	if values, _ := readTomlValues(t, configTomlOf(home)); len(values["secret"]) != 32 || values["secret"] == old {
@@ -632,7 +632,7 @@ func TestServerUpWithNoConfigOrAPartialConfigSavesTheLoopbackDefaultAndTheLandli
 		if other := otherOwnAddress(); other != "" {
 			if connection, err := net.DialTimeout("tcp", net.JoinHostPort(other, port), 2*time.Second); err == nil {
 				connection.Close()
-				t.Errorf("%s: the switchboard also listens on %s, so the loopback default is not kept", name, other)
+				t.Errorf("%s: the server also listens on %s, so the loopback default is not kept", name, other)
 			}
 		}
 		runIn(t, bin, env, home, "server", "down")
@@ -852,7 +852,7 @@ func TestRotateSecretRefusesAnAddressLiteralThatThisMachineDoesNotOwn(t *testing
 	writeConfigFile(t, home, "config.toml", tomlFor(unownedAddress, freePort(t), joinedSecret+joinedSecret))
 	before, _ := os.ReadFile(configTomlOf(home))
 	out, err := runIn(t, bin, env, home, "server", "rotate-secret")
-	if exitCodeOf(err) != 1 || strings.Contains(out, "rotated the switchboard secret") {
+	if exitCodeOf(err) != 1 || strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	if after, _ := os.ReadFile(configTomlOf(home)); string(after) != string(before) {
@@ -860,7 +860,7 @@ func TestRotateSecretRefusesAnAddressLiteralThatThisMachineDoesNotOwn(t *testing
 	}
 }
 
-func TestARefusedRotateSecretLeavesARunningSwitchboardRunningAndTheSecretUnchanged(t *testing.T) {
+func TestARefusedRotateSecretLeavesARunningServerRunningAndTheSecretUnchanged(t *testing.T) {
 	t.Parallel()
 	bin, home, env := serverEnv(t)
 	addr := freeAddr(t)
@@ -871,14 +871,14 @@ func TestARefusedRotateSecretLeavesARunningSwitchboardRunningAndTheSecretUnchang
 	values, _ := readTomlValues(t, configTomlOf(home))
 	writeConfigFile(t, home, "config.toml", tomlFor(unownedAddress, port, values["secret"]))
 	before, _ := os.ReadFile(configTomlOf(home))
-	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); exitCodeOf(err) != 1 || strings.Contains(out, "rotated the switchboard secret") {
+	if out, err := runIn(t, bin, env, home, "server", "rotate-secret"); exitCodeOf(err) != 1 || strings.Contains(out, "rotated the server secret") {
 		t.Fatalf("rotate-secret: %v %s", err, out)
 	}
 	if after, _ := os.ReadFile(configTomlOf(home)); string(after) != string(before) {
 		t.Errorf("config.toml changed:\n%s\nwas:\n%s", scrub(string(after)), scrub(string(before)))
 	}
 	if status, _ := runIn(t, bin, env, home, "server", "status"); !strings.Contains(status, "is running") {
-		t.Errorf("the refused rotation stopped the switchboard: %s", status)
+		t.Errorf("the refused rotation stopped the server: %s", status)
 	}
 	listensAt(t, host, port)
 }
@@ -915,7 +915,7 @@ func TestServerJoinSavesConfigTomlRemovesAnOldConfigJSONAndKeepsTheCommentsOfAnE
 	}
 }
 
-func switchboardAccepts(t *testing.T, addr, secretText string) bool {
+func serverAccepts(t *testing.T, addr, secretText string) bool {
 	t.Helper()
 	request, _ := http.NewRequest("POST", "http://"+addr+"/v1/observers", strings.NewReader(`{"kind":"tui"}`))
 	request.Header.Set("Authorization", "Bearer "+secretText)
@@ -949,8 +949,8 @@ func TestAnOldConfigJSONSecretThatConfigTomlCannotHoldStaysInConfigJSONAndUpName
 				}
 			}
 		}
-		if !switchboardAccepts(t, addr, old) {
-			t.Errorf("the switchboard does not accept the exact secret %q of config.json", old)
+		if !serverAccepts(t, addr, old) {
+			t.Errorf("the server does not accept the exact secret %q of config.json", old)
 		}
 		runIn(t, bin, env, home, "server", "down")
 	}
@@ -971,7 +971,7 @@ func TestAnOldConfigJSONHexSecretCarriesOverAndConfigJSONGoesOnlyOnceConfigTomlR
 	if exists(filepath.Join(configDirOf(home), "config.json")) {
 		t.Errorf("config.json stays though config.toml holds its secret")
 	}
-	if !switchboardAccepts(t, addr, old) {
-		t.Errorf("the switchboard does not accept the carried-over secret")
+	if !serverAccepts(t, addr, old) {
+		t.Errorf("the server does not accept the carried-over secret")
 	}
 }

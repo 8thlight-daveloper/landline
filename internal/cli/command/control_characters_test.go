@@ -16,10 +16,10 @@ const hostileText = "bad\x1b]0;PWNED\x07\x1b[2J code"
 func checkCleaned(t *testing.T, where, text string) {
 	t.Helper()
 	if strings.ContainsAny(text, "\x1b\x07") {
-		t.Errorf("%s holds an escape or bell character from the switchboard: %q", where, text)
+		t.Errorf("%s holds an escape or bell character from the server: %q", where, text)
 	}
 	if !strings.Contains(text, "bad") || !strings.Contains(text, "code") {
-		t.Errorf("%s lost the readable words of the switchboard's text: %q", where, text)
+		t.Errorf("%s lost the readable words of the server's text: %q", where, text)
 	}
 }
 
@@ -38,7 +38,7 @@ func answering(t *testing.T, status int, body any) *httptest.Server {
 	return server
 }
 
-func TestAJoinRefusalIsPrintedWithoutTheControlCharactersOfTheSwitchboardsMessage(t *testing.T) {
+func TestAJoinRefusalIsPrintedWithoutTheControlCharactersOfTheServersMessage(t *testing.T) {
 	t.Parallel()
 	server := answering(t, http.StatusUnauthorized, map[string]string{"error": hostileText})
 	var out, errOut strings.Builder
@@ -51,11 +51,11 @@ func TestAJoinRefusalIsPrintedWithoutTheControlCharactersOfTheSwitchboardsMessag
 	checkCleaned(t, "the join refusal", errOut.String()+out.String())
 }
 
-func TestASignedRefusalIsPrintedWithoutTheControlCharactersOfTheSwitchboardsMessage(t *testing.T) {
+func TestASignedRefusalIsPrintedWithoutTheControlCharactersOfTheServersMessage(t *testing.T) {
 	t.Parallel()
 	server := answering(t, http.StatusUnauthorized, map[string]string{"error": hostileText, "reason": "refused"})
 	dir := t.TempDir()
-	savedSwitchboard(t, dir, server, "machine = \"linux-box\"\n")
+	savedServer(t, dir, server, "machine = \"linux-box\"\n")
 	var out, errOut strings.Builder
 	env := joinEnv(dir, &out, &errOut)
 	if err := writeMachineKey(env, mustKey(t)); err != nil {
@@ -76,7 +76,7 @@ func TestLogPrintsAMessageBodyWithoutItsControlCharacters(t *testing.T) {
 		Thread: "main", From: "alpha", To: "bravo", Kind: model.Kind("chat"), Body: hostileText,
 	}})
 	dir := t.TempDir()
-	savedSwitchboard(t, dir, server, "secret = \""+longSecret+"\"\n")
+	savedServer(t, dir, server, "secret = \""+longSecret+"\"\n")
 	var out, errOut strings.Builder
 	env := joinEnv(dir, &out, &errOut)
 

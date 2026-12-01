@@ -13,7 +13,7 @@
 There are three binaries ([0110](../decisions/0110-three-binaries-landline-switchboard-and-landline-mcp.md)), and a
 fourth on macOS
 ([0140](../decisions/0140-a-macos-menu-bar-item-shows-agents-runs-the-switchboard-and-sets-up-harnesses.md)).
-`landline-switchboard` and `landline-mcp` are entry points in the root module, `github.com/8thlight-daveloper/landline`,
+`landline-server` and `landline-mcp` are entry points in the root module, `github.com/8thlight-daveloper/landline`,
 under `cmd/`. The root module has no third-party Go dependencies. It imports only the standard library, and the flake
 builds these two with `vendorHash = null`.
 
@@ -40,8 +40,8 @@ and set the flake's `vendorHash` for `landline` to the hash that `nix build .#la
 `landline-menubar` is built in `menubar/`, its own module, `github.com/8thlight-daveloper/landline/menubar`, on macOS
 only. It needs cgo and the macOS SDK, so a person cannot cross-build it from Linux. Its `go.mod` requires the root
 module with a `replace` to the folder above it, as `tui/` does. Only `menubar/main.go` imports a root package, for the
-version line. The packages under `menubar/internal/` import none and keep their own copies of the switchboard's types.
-The root module and `tui/` gain none of its dependencies. The flake builds it with `modRoot = "menubar"`,
+version line. The packages under `menubar/internal/` import none and keep their own copies of the server's types. The
+root module and `tui/` gain none of its dependencies. The flake builds it with `modRoot = "menubar"`,
 `proxyVendor = true`, and its own `vendorHash`, for Darwin systems only. Its direct dependency:
 
 | Dependency        | Version | Why                                                                                                                                                                                                      |
@@ -52,9 +52,9 @@ Its indirect dependencies, `github.com/godbus/dbus/v5` and `golang.org/x/sys`, a
 status item calls `SetTemplateIcon` with the 44 pixel image, because the library sizes every image to 16 points and
 offers no second resolution. The app sets the accessory activation policy through its own few lines of Objective-C, so
 it has no Dock icon and needs no app bundle. The same lines show the standard About panel. Further lines of Objective-C
-and cgo ask macOS to show a notification and to open `switchboard.out` in Console. The cgo flags link the system
-frameworks `Cocoa`, `AppKit`, `Foundation`, and `UserNotifications`, and add no module dependency. Notifications need a
-bundle identifier, so only `Landline Menubar.app` shows them.
+and cgo ask macOS to show a notification and to open `server.out` in Console. The cgo flags link the system frameworks
+`Cocoa`, `AppKit`, `Foundation`, and `UserNotifications`, and add no module dependency. Notifications need a bundle
+identifier, so only `Landline Menubar.app` shows them.
 
 ### Menu bar images
 
@@ -64,13 +64,13 @@ middle, so each of its edges falls on a pixel boundary at every size and no pixe
 and commit the result. A second run gives the same bytes, and the program's test checks that. The files are in
 `menubar/internal/icon/`:
 
-| File                   | Pixels | Ink                               | Used for                                        |
-| ---------------------- | ------ | --------------------------------- | ----------------------------------------------- |
-| `jack-template-22.png` | 22     | Black on transparent              | The menu bar template image, at 1x              |
-| `jack-template-44.png` | 44     | Black on transparent              | The menu bar template image the app loads       |
-| `jack-dimmed-22.png`   | 22     | Black at 40% alpha, transparent   | The menu bar image when the switchboard is down |
-| `jack-dimmed-44.png`   | 44     | Black at 40% alpha, transparent   | The dimmed image the app loads                  |
-| `jack-about-440.png`   | 440    | Brand blue `#0071CE`, transparent | The About panel icon, 40 times the grid         |
+| File                   | Pixels | Ink                               | Used for                                   |
+| ---------------------- | ------ | --------------------------------- | ------------------------------------------ |
+| `jack-template-22.png` | 22     | Black on transparent              | The menu bar template image, at 1x         |
+| `jack-template-44.png` | 44     | Black on transparent              | The menu bar template image the app loads  |
+| `jack-dimmed-22.png`   | 22     | Black at 40% alpha, transparent   | The menu bar image when the server is down |
+| `jack-dimmed-44.png`   | 44     | Black at 40% alpha, transparent   | The dimmed image the app loads             |
+| `jack-about-440.png`   | 440    | Brand blue `#0071CE`, transparent | The About panel icon, 40 times the grid    |
 
 The same run also draws the agent state images ([0150](../decisions/0150-agent-state-shows-as-an-icon.md)): a solid
 circle for `connected` and a ring for `disconnected`, on the pixel grid with no blurred pixel. They are colored, not
@@ -137,4 +137,4 @@ package dependencies. The sources use only syntax that Node can strip types from
 | Menu bar images      | `just menubar-icons` rewrites the PNGs in `menubar/internal/icon/` from `assets/jack.svg`                                                                                                                                                           |
 | Build and install    | `just build` builds the binaries into `bin/`, and `just install` installs them. `landline-menubar` only on macOS                                                                                                                                    |
 | Plugin checks        | `just test-plugins`, run by `just check`: `node --test` over the TypeScript plugins under `internal/cli/command/plugins/`, with Node from the Nix dev shell ([0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md)) |
-| Nix build            | `nix build .#landline`, `.#landline-switchboard`, `.#landline-mcp`, or `.#default`, a bundle of all. `.#landline-menubar` and its place in `.#default` are Darwin only                                                                              |
+| Nix build            | `nix build .#landline`, `.#landline-server`, `.#landline-mcp`, or `.#default`, a bundle of all. `.#landline-menubar` and its place in `.#default` are Darwin only                                                                                   |

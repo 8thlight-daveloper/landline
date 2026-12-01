@@ -109,10 +109,10 @@ func TestABadValueInTheServerTableStopsUpRestartAndRotateSecretBeforeTheyChangeA
 					t.Errorf("%v: code %d, want 1 and an error at config.toml line 7 that does not repeat the line: %q", command, code, combined)
 				}
 				if command[0] != "up" && (!r.running() || r.pid(t) != before) {
-					t.Errorf("%v stopped or replaced the running switchboard", command)
+					t.Errorf("%v stopped or replaced the running server", command)
 				}
 				if command[0] == "up" && r.running() {
-					t.Errorf("up started a switchboard")
+					t.Errorf("up started a server")
 				}
 				if r.configText(t) != written {
 					t.Errorf("%v changed config.toml", command)
@@ -132,14 +132,14 @@ func TestTheFlagLineIsPrintedOnStandardOutputBeforeTheResultOnlyForAFlagThatDiff
 	if code := r.run("restart", "--grace", "3m", "--keepalive", "15000ms", "--invite-lifetime", "300s", "--log", r.env.Home+"/landline-logs/log.jsonl"); code != 0 {
 		t.Fatalf("restart: %d %s", code, r.err.String())
 	}
-	if lines := linesAfterTheStop(r.out.String()); len(lines) != 1 || !strings.Contains(lines[0], "the switchboard is running") {
+	if lines := linesAfterTheStop(r.out.String()); len(lines) != 1 || !strings.Contains(lines[0], "the server is running") {
 		t.Errorf("flags equal in meaning to the table printed more than the result: %q", r.out.String())
 	}
 	if code := r.run("restart", "--grace", "4m", "--delivery-timeout", "20s"); code != 0 {
 		t.Fatalf("restart --grace 4m: %d %s", code, r.err.String())
 	}
 	lines := linesAfterTheStop(r.out.String())
-	if len(lines) != 2 || !strings.Contains(lines[1], "the switchboard is running") || len(flagLines(lines[0], "--grace")) != 1 || len(flagLines(r.out.String(), "--delivery-timeout")) != 0 {
+	if len(lines) != 2 || !strings.Contains(lines[1], "the server is running") || len(flagLines(lines[0], "--grace")) != 1 || len(flagLines(r.out.String(), "--delivery-timeout")) != 0 {
 		t.Errorf("want one line that names --grace and config.toml, then the result: %q", r.out.String())
 	}
 	if !strings.Contains(lines[0], "restart") {
@@ -151,7 +151,7 @@ func TestTheFlagLineIsPrintedOnStandardOutputBeforeTheResultOnlyForAFlagThatDiff
 	if len(flagLines(r.out.String(), "--delivery-timeout")) != 1 || len(flagLines(r.out.String(), "--signature-window")) != 0 {
 		t.Errorf("restart: want one line for --delivery-timeout and none for --signature-window 5000ms: %q", r.out.String())
 	}
-	if lines := strings.Split(strings.TrimSuffix(r.out.String(), "\n"), "\n"); !strings.Contains(lines[len(lines)-1], "the switchboard is running") {
+	if lines := strings.Split(strings.TrimSuffix(r.out.String(), "\n"), "\n"); !strings.Contains(lines[len(lines)-1], "the server is running") {
 		t.Errorf("restart: the result line is not last: %q", r.out.String())
 	}
 }
@@ -179,7 +179,7 @@ func TestASignatureWindowFlagOutsideOneToFiveSecondsStopsUpAndRestartBeforeTheyC
 			address := listening(t)
 			r := newRotation(t, "http://"+address)
 			if code := r.run("up", "--signature-window", bad); code == 0 || r.running() {
-				t.Errorf("up --signature-window %s: code %d, running %v, want a refusal and no switchboard", bad, code, r.running())
+				t.Errorf("up --signature-window %s: code %d, running %v, want a refusal and no server", bad, code, r.running())
 			}
 			if code := r.run("up"); code != 0 {
 				t.Fatalf("up: %d %s", code, r.err.String())
@@ -191,7 +191,7 @@ func TestASignatureWindowFlagOutsideOneToFiveSecondsStopsUpAndRestartBeforeTheyC
 					t.Errorf("%s --signature-window %s: code 0, want a refusal", command, bad)
 				}
 				if !r.running() || r.pid(t) != before {
-					t.Errorf("%s --signature-window %s stopped or replaced the running switchboard", command, bad)
+					t.Errorf("%s --signature-window %s stopped or replaced the running server", command, bad)
 				}
 				if r.configText(t) != written {
 					t.Errorf("%s --signature-window %s changed config.toml", command, bad)
@@ -205,30 +205,30 @@ func TestTheSignatureWindowIsFiveSecondsByDefaultAndTakesOneToFiveSecondsFromThe
 	t.Parallel()
 	home := t.TempDir()
 	env := Env{ConfigDir: t.TempDir(), Home: home, Host: "mac"}
-	settings, _, err := SwitchboardSettings(env, map[string]string{})
+	settings, _, err := ServerSettingsFrom(env, map[string]string{})
 	if err != nil || settings.Timing.SignatureWindow != 5*time.Second {
 		t.Fatalf("no table and no flag: %v %v, want 5s", settings.Timing.SignatureWindow, err)
 	}
 	for _, good := range []string{"1s", "1500ms", "5s", "5000ms"} {
 		want, _ := time.ParseDuration(good)
-		if settings, _, err := SwitchboardSettings(env, map[string]string{"--signature-window": good}); err != nil || settings.Timing.SignatureWindow != want {
+		if settings, _, err := ServerSettingsFrom(env, map[string]string{"--signature-window": good}); err != nil || settings.Timing.SignatureWindow != want {
 			t.Errorf("--signature-window %s: %v %v", good, settings.Timing.SignatureWindow, err)
 		}
 		writeFile(t, env.ConfigDir, "config.toml", "[server]\nsignature-window = \""+good+"\"\n")
-		if settings, _, err := SwitchboardSettings(env, map[string]string{}); err != nil || settings.Timing.SignatureWindow != want {
+		if settings, _, err := ServerSettingsFrom(env, map[string]string{}); err != nil || settings.Timing.SignatureWindow != want {
 			t.Errorf("signature-window = %q: %v %v", good, settings.Timing.SignatureWindow, err)
 		}
 		os.Remove(configPath(env))
 	}
 	for _, bad := range []string{"0s", "500ms", "999ms", "5001ms", "6s", "60s"} {
-		if _, _, err := SwitchboardSettings(env, map[string]string{"--signature-window": bad}); err == nil {
+		if _, _, err := ServerSettingsFrom(env, map[string]string{"--signature-window": bad}); err == nil {
 			t.Errorf("--signature-window %s was accepted", bad)
 		}
 		writeFile(t, env.ConfigDir, "config.toml", "[server]\nsignature-window = \""+bad+"\"\n")
-		if _, _, err := SwitchboardSettings(env, map[string]string{}); !lineNumberIn(err, "2") {
+		if _, _, err := ServerSettingsFrom(env, map[string]string{}); !lineNumberIn(err, "2") {
 			t.Errorf("signature-window = %q: %v, want an error at config.toml line 2", bad, err)
 		}
-		if _, _, err := SwitchboardSettings(env, map[string]string{"--signature-window": "3s"}); !lineNumberIn(err, "2") {
+		if _, _, err := ServerSettingsFrom(env, map[string]string{"--signature-window": "3s"}); !lineNumberIn(err, "2") {
 			t.Errorf("signature-window = %q with --signature-window 3s: %v, want the table's error at line 2", bad, err)
 		}
 		os.Remove(configPath(env))
@@ -238,7 +238,7 @@ func TestTheSignatureWindowIsFiveSecondsByDefaultAndTakesOneToFiveSecondsFromThe
 func linesAfterTheStop(stdout string) []string {
 	var kept []string
 	for _, line := range strings.Split(strings.TrimSuffix(stdout, "\n"), "\n") {
-		if line != "the switchboard stopped" {
+		if line != "the server stopped" {
 			kept = append(kept, line)
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const insideWindowRefusal = "missing or wrong switchboard secret or machine signature"
+const insideWindowRefusal = "missing or wrong server secret or machine signature"
 
 type signedRoute struct {
 	method, path string
@@ -77,7 +77,7 @@ func TestASignedRequestOutsideTheWindowGetsReasonClockAndTheSignedDifferenceOnEv
 						t.Errorf("reason %q, want clock: %s", reason, raw)
 					}
 					if got, want := string(fields["clock_difference"]), strconv.FormatInt(offset, 10); got != want {
-						t.Errorf("clock_difference %s, want the integer %s, the request time minus the switchboard time: %s", got, want, raw)
+						t.Errorf("clock_difference %s, want the integer %s, the request time minus the server time: %s", got, want, raw)
 					}
 					message := textField(fields, "error")
 					if !strings.Contains(strings.ToLower(message), "clock") || !strings.Contains(message, strconv.FormatInt(abs(offset), 10)) {
@@ -209,7 +209,7 @@ func TestASignedRequestJustInsideTheDefaultWindowOfFiveSecondsIsAcceptedAndCarri
 				key := h.joinMachine("linux-box")
 				authorization := machineAuthorization(key, "linux-box", h.now.Unix()+offset, route.method, route.path, route.body)
 				if status, raw := h.sendWithAuthorization(route.method, route.path, authorization, route.body); status != http.StatusOK {
-					t.Errorf("a time %d seconds from the switchboard's: %d %s", offset, status, raw)
+					t.Errorf("a time %d seconds from the server's: %d %s", offset, status, raw)
 				}
 			})
 		}

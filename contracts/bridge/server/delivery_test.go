@@ -286,9 +286,9 @@ func TestWhenTheStreamEndsHeldDeliveriesAreFailedAndNeverSent(t *testing.T) {
 		t.Fatalf("d-1 reports %+v", got)
 	}
 	r.never("a held delivery was sent after the stream ended", func() bool { return len(r.notifications("landline/delivery")) > 1 })
-	r.waitNotice("the switchboard refused the report for delivery d-5: 404 page not found")
+	r.waitNotice("the server refused the report for delivery d-5: 404 page not found")
 	if strings.Contains(r.notices.String(), "d-3") {
-		t.Fatalf("a report the switchboard no longer wanted was noticed: %q", r.notices.String())
+		t.Fatalf("a report the server no longer wanted was noticed: %q", r.notices.String())
 	}
 	r.deliver("d-4", r.clock.Now())
 	sent := r.waitNotifications("landline/delivery", 2)
@@ -312,7 +312,7 @@ func TestARefusedReportForADeliveryWithThePluginGetsANotice(t *testing.T) {
 	r.bridge.StreamEnded()
 	r.reportFromPlugin(2, "d-1", map[string]any{"ok": true})
 	r.waitReport("d-1", 1)
-	r.waitNotice("the switchboard refused the report for delivery d-1: " + errNoSuchDelivery.Error())
+	r.waitNotice("the server refused the report for delivery d-1: " + errNoSuchDelivery.Error())
 }
 
 func TestAtExitEveryHeldOrSentDeliveryIsReportedAsSessionEnded(t *testing.T) {
@@ -372,7 +372,7 @@ func TestARefusedReportTheBridgeMakesItselfGetsANotice(t *testing.T) {
 	r.waitReport("d-1", 1)
 	r.waitReport("d-2", 1)
 	for _, id := range []string{"d-1", "d-2"} {
-		r.waitNotice("the switchboard refused the report for delivery " + id + ": " + errNoSuchDelivery.Error())
+		r.waitNotice("the server refused the report for delivery " + id + ": " + errNoSuchDelivery.Error())
 	}
 }
 
@@ -451,7 +451,7 @@ func TestANoticeCleansControlCharactersFromTheErrorText(t *testing.T) {
 	r.deliver("d-1", r.clock.Now())
 	r.waitNotifications("landline/delivery", 1)
 	r.reportFromPlugin(2, "d-1", map[string]any{"ok": true})
-	r.waitNotice("the switchboard refused the report for delivery d-1: refused fake line  [31mred ")
+	r.waitNotice("the server refused the report for delivery d-1: refused fake line  [31mred ")
 	if lines := r.noticeLines(); len(lines) != 1 {
 		t.Fatalf("the notice spans lines: %q", r.notices.String())
 	}
@@ -471,7 +471,7 @@ func TestBothNoticesCleanTheDeliveryIDAndEveryKindOfCharacterInTheErrorText(t *t
 	r.waitReport(dirtyID, 1)
 	r.clock.Advance(limit)
 	want := []string{
-		"the switchboard refused the report for delivery " + cleanID + ": refused line para zero right end  isolate bom joiner  kept: a\u200cb\u200dc\u00add",
+		"the server refused the report for delivery " + cleanID + ": refused line para zero right end  isolate bom joiner  kept: a\u200cb\u200dc\u00add",
 		"the plugin has not reported delivery " + cleanID + " for 30s",
 	}
 	r.eventually("both cleaned notices", func() bool { return len(r.noticeLines()) == 2 })
@@ -492,7 +492,7 @@ func TestTheStreamEndNoticeIsCleanedToo(t *testing.T) {
 	r.deliver(dirtyID, r.clock.Now())
 	r.bridge.StreamEnded()
 	r.waitReport(dirtyID, 1)
-	r.waitNotice("the switchboard refused the report for delivery d-2    \u200c: refused line isolate end  kept: a\u200db")
+	r.waitNotice("the server refused the report for delivery d-2    \u200c: refused line isolate end  kept: a\u200db")
 }
 
 func TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept(t *testing.T) {
@@ -518,7 +518,7 @@ func TestANoticeReplacesEveryControlSeparatorAndFormatCharacterButTheThreeKept(t
 	r.deliver("d-1", r.clock.Now())
 	r.waitNotifications("landline/delivery", 1)
 	r.clock.Advance(limit)
-	r.waitNotice("the switchboard refused the report for delivery d-1: " + clean.String())
+	r.waitNotice("the server refused the report for delivery d-1: " + clean.String())
 }
 
 func dirtyAndClean() (string, string) {
@@ -543,7 +543,7 @@ func dirtyAndClean() (string, string) {
 func TestEveryNoticePathCleansTheIDAndTheErrorTheSameWay(t *testing.T) {
 	dirty, clean := dirtyAndClean()
 	dirtyID, cleanID := "d-"+dirty, "d-"+clean
-	refused := "the switchboard refused the report for delivery " + cleanID + ": " + clean
+	refused := "the server refused the report for delivery " + cleanID + ": " + clean
 	start := func(t *testing.T) *rig {
 		r := newRig(t, setup{})
 		r.hello()

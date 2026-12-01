@@ -7,7 +7,7 @@ import (
 	"github.com/8thlight-daveloper/landline/internal/model"
 )
 
-type Switchboard interface {
+type Server interface {
 	Deliveries(ctx context.Context, handle func(model.Delivery)) error
 	Report(id string, report model.DeliveryReport) error
 }
@@ -15,7 +15,7 @@ type Switchboard interface {
 type Handler func(delivery model.Delivery, readAt time.Time, report func(model.DeliveryReport) error)
 
 type Options struct {
-	Switchboard Switchboard
+	Server      Server
 	Handle      Handler
 	Gone        func(error) bool
 	Backoff     func(attempt int) time.Duration
