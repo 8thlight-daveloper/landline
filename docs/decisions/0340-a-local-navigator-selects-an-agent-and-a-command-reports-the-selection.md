@@ -1,7 +1,6 @@
 ---
 category: behavior
 status: proposed
-principle: none
 note: Drafted on 2026-12-07 for review, it adds two commands, a lock file and a socket on the person's machine, and a rule that a selection is a hint and never authority.
 affects: [agent/viewer, cli/command]
 builds-on: ['0020', '0090', '0160', '0180', '0200']
@@ -215,7 +214,8 @@ one, or to send something that only the selected agent should receive.
 - `cli/command` prints two more usage lines, for `navigate` and `selection`, and nothing else. `tui/main.go` handles the
   two commands, as it handles `agents`.
 - `golang.org/x/sys` is already in the module's dependency graph, through Bubble Tea. The peer user id on macOS needs
-  its `unix` package, so the `tui/` module lists it as a direct requirement. It is not a new package for the project.
+  its `unix` package, so the `tui/` module lists it as a direct requirement. The person approved the direct requirement
+  on 2026-12-07, and the stack document lists it. It is not a new package for the project.
 
 ## Consequences
 
@@ -230,12 +230,11 @@ one, or to send something that only the selected agent should receive.
 - The acceptance scenarios need `navigate` and `selection` against a real server, covering the lock, the folder and
   socket checks, the exit codes, and the replaced-agent case. A person approves them, and the contracts of
   `agent/viewer` and `cli/command` change only after a person authorizes that.
-- The `tui/` module gets a direct requirement on `golang.org/x/sys`, which a person reviews in the stack document. This
-  record does not edit that document.
+- The `tui/` module gets a direct requirement on `golang.org/x/sys`, which the person approved. The stack document has
+  its row. The build changes `tui/go.mod` and `tui/go.sum` and sets the flake's `vendorHash`.
 - Platform support is macOS and Linux. Windows has no `flock` or Unix socket peer check here, and the commands answer
   `1` with a message there.
-- The README's table of files that Landline keeps gains three rows for the folder, the lock file, and the socket. This
-  record does not edit the README.
+- The README's table of files that Landline keeps lists the folder, the lock file, and the socket.
 
 ## Alternatives considered
 

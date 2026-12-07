@@ -365,7 +365,7 @@ landline setup codex
 
 ## Files and settings
 
-Landline keeps these files. The two folders are made with mode `0700`.
+Landline keeps these files. The config and data folders, and the navigators folder, are made with mode `0700`.
 
 | File                         | Folder                                                           | Holds                                                                              | Written by                                                                     | Mode   |
 | ---------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------ |
@@ -378,6 +378,9 @@ Landline keeps these files. The two folders are made with mode `0700`.
 | `server.lock`                | `~/.local/share/landline/`                                       | The lock that keeps one server running on this machine, holding its process id     | `landline-server`, at start. It is never deleted                               | `0600` |
 | `server.out`                 | `~/.local/share/landline/`                                       | The server's output                                                                | `server up`, and the launchd agent                                             | `0600` |
 | `server.pid`                 | `~/.local/share/landline/`                                       | The process id of the server that `server up` started                              | `server up`. `server down` removes it                                          | `0600` |
+| `navigators/`                | `~/.local/share/landline/`                                       | The folder of the navigator locks and sockets                                      | `landline navigate`, when it is missing                                        | `0700` |
+| `<hash>.lock`                | `~/.local/share/landline/navigators/`                            | The lock that keeps one navigator for an instance                                  | `landline navigate`, at start. It is never deleted                             | `0600` |
+| `<hash>.sock`                | `~/.local/share/landline/navigators/`                            | The socket that `landline selection` reads                                         | `landline navigate`, at start. It removes its own at exit                      | `0600` |
 | `dev.landline.server.plist`  | `~/Library/LaunchAgents/`                                        | The launchd agent that starts the server at login, on macOS                        | `server install`                                                               | `0644` |
 | `landline-server.service`    | `~/.config/systemd/user/`                                        | The systemd user unit that starts the server at login, on Linux                    | `server install`                                                               | `0644` |
 | `landline.ts`                | `~/.pi/agent/extensions/`, or `$PI_CODING_AGENT_DIR/extensions/` | The pi plugin, which starts `landline-mcp`                                         | `landline setup pi`. `setup pi --remove` deletes a managed copy                | `0644` |

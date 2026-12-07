@@ -26,13 +26,14 @@ flake builds `landline` from the whole source with `modRoot = "tui"` and `proxyV
 covers the third-party dependencies and changes when they change, and not when the root's code changes. Its direct
 dependencies:
 
-| Dependency                           | Version | Why                                                                             |
-| ------------------------------------ | ------- | ------------------------------------------------------------------------------- |
-| `github.com/charmbracelet/bubbletea` | v1.3.10 | The terminal program loop: keys, resize, and redraw                             |
-| `github.com/charmbracelet/lipgloss`  | v1.1.0  | Styles for the screen's header, rows, and status line                           |
-| `github.com/charmbracelet/x/ansi`    | v0.10.1 | Display width and truncation that count escape sequences and wide characters    |
-| `github.com/mattn/go-isatty`         | v0.0.20 | Tells whether standard input and output are a terminal, before the screen opens |
-| `github.com/muesli/termenv`          | v0.16.0 | Sets the color profile in the screen's tests, which check the shape colors      |
+| Dependency                           | Version | Why                                                                                |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `github.com/charmbracelet/bubbletea` | v1.3.10 | The terminal program loop: keys, resize, and redraw                                |
+| `github.com/charmbracelet/lipgloss`  | v1.1.0  | Styles for the screen's header, rows, and status line                              |
+| `github.com/charmbracelet/x/ansi`    | v0.10.1 | Display width and truncation that count escape sequences and wide characters       |
+| `github.com/mattn/go-isatty`         | v0.0.20 | Tells whether standard input and output are a terminal, before the screen opens    |
+| `github.com/muesli/termenv`          | v0.16.0 | Sets the color profile in the screen's tests, which check the shape colors         |
+| `golang.org/x/sys`                   | v0.36.0 | Reads the peer's user id on a navigator socket, through `unix`, on macOS and Linux |
 
 Their indirect dependencies are pinned in `tui/go.sum`. Change a version in `tui/go.mod`, run `go mod tidy` in `tui/`,
 and set the flake's `vendorHash` for `landline` to the hash that `nix build .#landline` reports.

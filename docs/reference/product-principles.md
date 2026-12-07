@@ -44,7 +44,7 @@ not from the message. Only the person turns on a standing authorization, and it 
 not permit a path that delivers a message without the marker and the sender stamp, agent-written text in the part of a
 message the server writes, or a peer turning on, raising, or approving an authorization.
 
-Records: 0020, 0070, 0160, 0210
+Records: 0020, 0070, 0160, 0210, 0340
 
 ### P2. Show a claim as a claim, and route on none
 
@@ -53,7 +53,7 @@ that the build stamps, such as the commit, stays a fact about the build, and a p
 permit routing a message, resolving a name, or granting a right by an attribute, or treating a matching project as proof
 of who holds it.
 
-Records: 0060, 0100, 0160
+Records: 0060, 0100, 0160, 0340
 
 ### P3. Find what Landline can find, so setup is one step
 
