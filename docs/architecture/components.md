@@ -14,7 +14,7 @@ A driver does input and output.
 | `client/http`       | 2        | driver | Calls the server's HTTP API                                                                                                                                                                                                                  |
 | `http/server`       | 3        | driver | Serves the HTTP API, holds agents, tokens, and observers in memory, and joins the core components to the store                                                                                                                               |
 | `cli/command`       | 3        | driver | The commands of `landline` except `agents`: setup, claude, server, register, send, log, join, and the session that registers the agent. `up` makes a pipe for the server, and the server's entry point writes one byte to it when it listens |
-| `agent/viewer`      | 3        | driver | The screen packages of the `tui/` module. Show the agent list on a terminal, and only read                                                                                                                                                   |
+| `agent/viewer`      | 3        | driver | The screen packages of the `tui/` module. Show the agent list on a terminal, and the navigator that holds a local selection. Read the server, and write only a lock file and a socket                                                        |
 | `menubar/viewer`    | 3        | driver | The packages of the `menubar/` module. Show the agents in a macOS menu bar item, and run `landline` for server and setup                                                                                                                     |
 | `delivery/runner`   | 3        | driver | Holds the delivery stream, reconnects with backoff, and hands each delivery with its read time to the front end's handler                                                                                                                    |
 | `mcp/server`        | 4        | driver | Serves the register, agents, and send tools over MCP, and delivers through a channel event or `wake/codex`                                                                                                                                   |
@@ -27,7 +27,11 @@ component. They read the server over HTTP with an observer token and read `$HOME
 host, port, secret, and machine name, and skip every key of its `[server]` table. They read the old `config.json` when
 there is no `config.toml`. They read `$HOME/.config/landline/machine.key` to sign a registration, as
 [0200](../decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md) says. They
-write the terminal and standard output, and no files.
+write the terminal and standard output. The navigator and its query command
+([0340](../decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)) also use
+`$HOME/.local/share/landline/navigators/`: `navigate` creates the folder when it is missing, creates a lock file and a
+socket there, removes a stale socket that it owns under the lock, and removes its own socket at exit. `selection` reads
+the folder and connects to the socket, and deletes nothing. They write no other file.
 
 `menubar/viewer` is the set of packages of the `menubar/` Go module, outside `internal/`, built on macOS only
 ([0140](../decisions/0140-a-macos-menu-bar-item-shows-agents-runs-the-switchboard-and-sets-up-harnesses.md)). Like
@@ -78,10 +82,11 @@ to show the output when the start fails, and not to find the log path or to lear
 
 The entry points are not components and are outside the dependency graph, so they may import any component.
 `cmd/landline-server` serves the server, and `cmd/landline-mcp` serves the MCP process and holds no server code.
-`tui/main.go` builds `landline`. It handles `agents` itself with the client and view model of `agent/viewer`, converts
-each row to the root model's type for the attribute text, and hands every other command to `cli/command`. It is the only
-file of the `tui/` module that imports root packages. The server takes its store as an interface, and `mcp/server` takes
-its Codex waker as one, so the wiring in the entry points is what joins them. `delivery/runner`, `bridge/server`, and
-`protocol/selector` come from [0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and
-are built. `cmd/landline-mcp` reads its first request through `protocol/selector` and wires the two front ends:
-`mcp/server`, and `bridge/server` with a `delivery/runner` that holds the delivery stream for the bridge's session.
+`tui/main.go` builds `landline`. It handles `agents`, `navigate`, and `selection` itself with the client and view model
+of `agent/viewer`, converts each row to the root model's type for the attribute text, and hands every other command to
+`cli/command`. It is the only file of the `tui/` module that imports root packages. The server takes its store as an
+interface, and `mcp/server` takes its Codex waker as one, so the wiring in the entry points is what joins them.
+`delivery/runner`, `bridge/server`, and `protocol/selector` come from
+[0250](../decisions/0250-a-harness-receives-through-an-adapter-that-queues-a-turn.md) and are built. `cmd/landline-mcp`
+reads its first request through `protocol/selector` and wires the two front ends: `mcp/server`, and `bridge/server` with
+a `delivery/runner` that holds the delivery stream for the bridge's session.
