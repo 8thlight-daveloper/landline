@@ -1,6 +1,7 @@
 ---
 category: behavior
-status: proposed
+status: accepted
+approval: person
 note: Drafted on 2026-12-07 for review, it adds two commands, a lock file and a socket on the person's machine, and a rule that a selection is a hint and never authority.
 affects: [agent/viewer, cli/command]
 builds-on: ['0020', '0090', '0160', '0180', '0200']
