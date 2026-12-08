@@ -93,7 +93,9 @@ func (t *Terminal) Raw() string {
 
 var escapeSequence = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)|\x1b[()][A-Za-z0-9]")
 
-func (t *Terminal) Text() string { return escapeSequence.ReplaceAllString(t.Raw(), "") }
+func StripEscapes(text string) string { return escapeSequence.ReplaceAllString(text, "") }
+
+func (t *Terminal) Text() string { return StripEscapes(t.Raw()) }
 
 func (t *Terminal) WaitForText(want string, within time.Duration) error {
 	deadline := time.Now().Add(within)

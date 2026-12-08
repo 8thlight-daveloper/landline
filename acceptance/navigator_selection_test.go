@@ -54,7 +54,6 @@ func (n *navigatorWorld) selectedRig(project string, ids ...string) *navigator {
 	return n.startNavigator(selectionInstance, ids...)
 }
 
-// ADR 0340 "The navigator"
 func TestNothingIsSelectedBeforeAMoveKeyAndTheQueryAnswersNoneInBothModes(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -79,19 +78,13 @@ func TestNothingIsSelectedBeforeAMoveKeyAndTheQueryAnswersNoneInBothModes(t *tes
 	}
 	expectOnlyReplyFields(t, answer.reply)
 	nav.press("p")
-	n.waitFilter0(selectionInstance, "team")
+	n.waitFilter(selectionInstance, "team")
 	n.expectBare(selectionInstance, 3, "")
-	if strings.Contains(nav.terminal.Raw(), "\x1b[7m") {
+	if reverseVideo.MatchString(nav.terminal.Raw()) {
 		t.Error("the screen shows a reverse video row before any move key")
 	}
 }
 
-func (n *navigatorWorld) waitFilter0(instance string, filter any) {
-	n.t.Helper()
-	n.waitSelection(instance, "the filter to read", func(r selectionResult) bool { return r.reply["filter"] == filter })
-}
-
-// ADR 0340 "The navigator"
 func TestNoneStaysNoneWhenTheSnapshotGrowsStale(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -104,7 +97,6 @@ func TestNoneStaysNoneWhenTheSnapshotGrowsStale(t *testing.T) {
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestTheFirstMoveKeySelectsTheFirstRowWhicheverKeyItIs(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -119,7 +111,6 @@ func TestTheFirstMoveKeySelectsTheFirstRowWhicheverKeyItIs(t *testing.T) {
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestAMoveKeyStopsAtTheFirstAndLastRowAndNeverWraps(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -141,20 +132,23 @@ func TestAMoveKeyStopsAtTheFirstAndLastRowAndNeverWraps(t *testing.T) {
 	n.expectBare(selectionInstance, 0, "b1\n")
 }
 
-// ADR 0340 "The navigator"
-func TestTheSelectedRowShowsInReverseVideoOnlyAfterAMoveKey(t *testing.T) {
+func TestTheSelectedRowAloneShowsInReverseVideoAndOnlyAfterAMoveKey(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
 	nav := n.selectedRig("team", "a1", "b1")
-	if strings.Contains(nav.terminal.Raw(), "\x1b[7m") {
+	if reverseVideo.MatchString(nav.terminal.Raw()) {
 		t.Fatal("reverse video before any move")
 	}
 	nav.press("j")
 	n.waitStatus(selectionInstance, "selected", "a1")
-	eventually(t, "a reverse video row", func() bool { return strings.Contains(nav.terminal.Raw(), "\x1b[7m") })
+	nav.waitRowReverse(true, "a1")
+	nav.waitRowReverse(false, "b1")
+	nav.press("j")
+	n.waitStatus(selectionInstance, "selected", "b1")
+	nav.waitRowReverse(true, "b1")
+	nav.waitRowReverse(false, "a1")
 }
 
-// REF "Reply" and "Exit codes of selection"
 func TestAFreshSelectionPrintsTheBareIdAndTheJSONHoldsTheListedFieldsAndNoSessionOrToken(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -195,7 +189,6 @@ func TestAFreshSelectionPrintsTheBareIdAndTheJSONHoldsTheListedFieldsAndNoSessio
 	}
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAConnectedAgentIsSelectedWithStateConnected(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -208,7 +201,6 @@ func TestAConnectedAgentIsSelectedWithStateConnected(t *testing.T) {
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestPCyclesTheFilterThroughAllAndEachProjectInOrderAndNeverMovesTheSelection(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -218,16 +210,16 @@ func TestPCyclesTheFilterThroughAllAndEachProjectInOrderAndNeverMovesTheSelectio
 	nav := n.startNavigator(selectionInstance, "a1", "b1", "c1")
 	for _, want := range []any{"x", "y", nil, "x"} {
 		nav.press("p")
-		n.waitFilter0(selectionInstance, want)
+		n.waitFilter(selectionInstance, want)
 		n.expectBare(selectionInstance, 3, "")
 	}
 	nav.press("p", "p")
-	n.waitFilter0(selectionInstance, nil)
+	n.waitFilter(selectionInstance, nil)
 	nav.press("j")
 	n.waitStatus(selectionInstance, "selected", "a1")
 	for _, want := range []any{"x", "y", nil} {
 		nav.press("p")
-		n.waitFilter0(selectionInstance, want)
+		n.waitFilter(selectionInstance, want)
 		answer := n.queryJSON(selectionInstance)
 		if answer.reply["id"] != "a1" || answer.reply["status"] != "selected" || answer.code != 0 || answer.reply["project"] != "x" {
 			t.Errorf("filter %v: %+v", want, answer)
@@ -235,7 +227,6 @@ func TestPCyclesTheFilterThroughAllAndEachProjectInOrderAndNeverMovesTheSelectio
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestTheProjectFlagSetsTheFirstFilterAndPFromAProjectWithNoRowGoesToAll(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -251,10 +242,9 @@ func TestTheProjectFlagSetsTheFirstFilterAndPFromAProjectWithNoRowGoesToAll(t *t
 		t.Errorf("the first filter is %v", reply["filter"])
 	}
 	second.press("p")
-	n.waitFilter0("no-rows", nil)
+	n.waitFilter("no-rows", nil)
 }
 
-// ADR 0340 "The navigator"
 func TestAFilterThatHidesTheSelectedAgentLeavesItSelectedWithTheFilterAndTheNextMoveKeyPicksAVisibleRow(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -269,7 +259,7 @@ func TestAFilterThatHidesTheSelectedAgentLeavesItSelectedWithTheFilterAndTheNext
 		nav.press("j")
 		n.waitStatus(instance, "selected", "a1")
 		nav.press("p", "p")
-		n.waitFilter0(instance, "y")
+		n.waitFilter(instance, "y")
 		hidden := n.queryJSON(instance)
 		if hidden.code != 0 || hidden.reply["status"] != "selected" || hidden.reply["id"] != "a1" || hidden.reply["project"] != "x" {
 			t.Fatalf("%s: a hidden selection: %+v", name, hidden)
@@ -282,7 +272,6 @@ func TestAFilterThatHidesTheSelectedAgentLeavesItSelectedWithTheFilterAndTheNext
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestAnAgentWithNoProjectIsNeverVisibleUnderAProjectFilter(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -293,11 +282,10 @@ func TestAnAgentWithNoProjectIsNeverVisibleUnderAProjectFilter(t *testing.T) {
 	nav.waitScreen("c1")
 	nav.press("j", "j", "j", "j", "j")
 	nav.press("p")
-	n.waitFilter0(selectionInstance, nil)
+	n.waitFilter(selectionInstance, nil)
 	n.expectBare(selectionInstance, 0, "c1\n")
 }
 
-// ADR 0340 "The navigator"
 func TestAMoveKeyWithNoVisibleRowChangesNothing(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -307,11 +295,10 @@ func TestAMoveKeyWithNoVisibleRowChangesNothing(t *testing.T) {
 	n.waitSnapshot(selectionInstance)
 	nav.press("j", "k", keyDown)
 	nav.press("p")
-	n.waitFilter0(selectionInstance, nil)
+	n.waitFilter(selectionInstance, nil)
 	n.expectBare(selectionInstance, 3, "")
 }
 
-// ADR 0340 "The navigator"
 func TestARefreshThatReordersTheRowsKeepsTheSelectionOnTheSameAgent(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -327,7 +314,6 @@ func TestARefreshThatReordersTheRowsKeepsTheSelectionOnTheSameAgent(t *testing.T
 	n.expectBare(selectionInstance, 0, "b1\n")
 }
 
-// ADR 0340 "The identity boundary"
 func TestAChangeOfHostHarnessSessionFolderBranchOrWorktreeMakesTheSelectionChangedWithTheCurrentValues(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -376,7 +362,6 @@ func TestAChangeOfHostHarnessSessionFolderBranchOrWorktreeMakesTheSelectionChang
 	}
 }
 
-// ADR 0340 "The identity boundary"
 func TestANewProjectOnTheSameRegistrationIsNotAChangeAndTheReplyCarriesTheCurrentProject(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -395,7 +380,6 @@ func TestANewProjectOnTheSameRegistrationIsNotAChangeAndTheReplyCarriesTheCurren
 	n.expectSelection(selectionInstance, "selected", "a1", 0)
 }
 
-// ADR 0340 "The identity boundary"
 func TestChangedStaysEvenWhenTheFieldsChangeBackUntilAMoveKeyLandsOnTheRowWithTheNewBaseline(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -421,7 +405,6 @@ func TestChangedStaysEvenWhenTheFieldsChangeBackUntilAMoveKeyLandsOnTheRowWithTh
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestAMoveKeyThatStopsOnTheSameRowClearsChangedAndTakesTheCurrentValuesAsTheBaseline(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -455,7 +438,6 @@ func startGraceWorld(t *testing.T) *navigatorWorld {
 	return startNavigatorWorld(t, "--grace", navigatorGrace)
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAnAgentThatLeavesTheListReportsGoneWithTheLastKnownValuesAndNoState(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -476,19 +458,20 @@ func TestAnAgentThatLeavesTheListReportsGoneWithTheLastKnownValuesAndNoState(t *
 		t.Errorf("%+v", bare)
 	}
 	nav.waitScreenMatch(`b1[^\n]*\bgone\b`)
+	nav.waitRowReverse(true, "b1", "gone")
+	nav.waitRowReverse(false, "a1")
 	time.Sleep(1500 * time.Millisecond)
 	n.expectSelection(selectionInstance, "gone", "b1", 4)
 }
 
-// ADR 0340 "What happens to the selection"
 func TestTheNextMoveKeyFromAGhostRowSelectsTheNeighbourOnItsSideAndFallsBackToTheOtherSideAtAnEnd(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name    string
-		select_ []string
-		ghost   string
-		key     string
-		want    string
+		name       string
+		selectKeys []string
+		ghost      string
+		key        string
+		want       string
 	}{
 		{"j after a middle ghost", []string{"j", "j"}, "b1", "j", "c1"},
 		{"k after a middle ghost", []string{"j", "j"}, "b1", "k", "a1"},
@@ -498,7 +481,7 @@ func TestTheNextMoveKeyFromAGhostRowSelectsTheNeighbourOnItsSideAndFallsBackToTh
 	for _, c := range cases {
 		n := startGraceWorld(t)
 		nav := n.graceRig("a1", "b1", "c1")
-		nav.press(c.select_...)
+		nav.press(c.selectKeys...)
 		n.waitStatus(selectionInstance, "selected", c.ghost)
 		n.letGo(c.ghost)
 		n.waitForgotten(c.ghost)
@@ -511,7 +494,6 @@ func TestTheNextMoveKeyFromAGhostRowSelectsTheNeighbourOnItsSideAndFallsBackToTh
 	}
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAGhostWithNoOtherVisibleRowStaysSelectedAsGoneWhateverKeyIsPressed(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -526,7 +508,6 @@ func TestAGhostWithNoOtherVisibleRowStaysSelectedAsGoneWhateverKeyIsPressed(t *t
 	n.expectSelection(selectionInstance, "gone", "a1", 4)
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAGhostsProjectDoesNotAddAProjectToTheCycleOfP(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -540,11 +521,10 @@ func TestAGhostsProjectDoesNotAddAProjectToTheCycleOfP(t *testing.T) {
 	n.waitStatus(selectionInstance, "gone", "g1")
 	for _, want := range []any{"team", nil, "team"} {
 		nav.press("p")
-		n.waitFilter0(selectionInstance, want)
+		n.waitFilter(selectionInstance, want)
 	}
 }
 
-// ADR 0340 "What happens to the selection"
 func TestGoneStaysEvenWhenTheSameIdRegistersAgainAndAMoveKeyOntoTheLiveRowTakesItsValuesAsTheBaseline(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -574,7 +554,6 @@ func TestGoneStaysEvenWhenTheSameIdRegistersAgainAndAMoveKeyOntoTheLiveRowTakesI
 	n.expectSelection(selectionInstance, "selected", "b1", 0)
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAChangedSelectionWhoseAgentThenLeavesIsGone(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -583,12 +562,12 @@ func TestAChangedSelectionWhoseAgentThenLeavesIsGone(t *testing.T) {
 	n.waitStatus(selectionInstance, "selected", "a1")
 	changed := claimOf("a1", "team")
 	changed.host = "otherbox"
-	n.registerClaim(changed)
+	keepChanged := n.keepAlive(n.registerClaim(changed))
 	n.waitStatus(selectionInstance, "changed", "a1")
+	keepChanged()
 	n.waitStatus(selectionInstance, "gone", "a1")
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAServerThatStopsMakesTheSelectionStaleWithExitFourAndTheLastKnownValues(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -607,7 +586,6 @@ func TestAServerThatStopsMakesTheSelectionStaleWithExitFourAndTheLastKnownValues
 	expectOnlyReplyFields(t, answer.reply)
 }
 
-// ADR 0340 "The query"
 func TestChangedAndGoneKeepTheirStatusOverStaleWhenTheServerStops(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{"changed", "gone"} {
@@ -629,8 +607,7 @@ func TestChangedAndGoneKeepTheirStatusOverStaleWhenTheServerStops(t *testing.T) 
 	}
 }
 
-// ADR 0340 "The query"
-func TestASnapshotIsNotStaleInsideTwoIntervalsAndIsStaleAfterThem(t *testing.T) {
+func TestASnapshotStillCountsAsFreshWellInsideTwoIntervalsAndGoesStaleAfterThem(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
 	n.registerClaims("team", "a1")
@@ -639,13 +616,14 @@ func TestASnapshotIsNotStaleInsideTwoIntervalsAndIsStaleAfterThem(t *testing.T) 
 	nav.waitScreen("a1")
 	nav.press("j")
 	n.waitStatus(selectionInstance, "selected", "a1")
+	nav.press("r")
+	time.Sleep(400 * time.Millisecond)
 	n.stop()
-	time.Sleep(2500 * time.Millisecond)
+	time.Sleep(4 * time.Second)
 	n.expectSelection(selectionInstance, "selected", "a1", 0)
 	n.waitStatus(selectionInstance, "stale", "a1")
 }
 
-// ADR 0340 "The navigator"
 func TestAMoveKeyIsIgnoredWhileTheSnapshotIsStaleSoAMoveNeverSelectsFromOldRows(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -665,7 +643,6 @@ func TestAMoveKeyIsIgnoredWhileTheSnapshotIsStaleSoAMoveNeverSelectsFromOldRows(
 	}
 }
 
-// ADR 0340 "The navigator"
 func TestAMoveKeyDoesNothingForAGoneSelectionWhileTheServerIsAway(t *testing.T) {
 	t.Parallel()
 	n := startGraceWorld(t)
@@ -690,7 +667,6 @@ func TestAMoveKeyDoesNothingForAGoneSelectionWhileTheServerIsAway(t *testing.T) 
 	}
 }
 
-// ADR 0340 "What happens to the selection"
 func TestAfterAServerRestartTheSelectionIsGoneAndOneKeySelectsAgain(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -703,10 +679,71 @@ func TestAfterAServerRestartTheSelectionIsGoneAndOneKeySelectsAgain(t *testing.T
 	if answer.code != 4 {
 		t.Errorf("%+v", answer)
 	}
-	restarted.registerClaims("team", "a1")
-	nav.waitScreenMatch(`a1[^\n]*disconnected`)
-	time.Sleep(1200 * time.Millisecond)
+	restarted.registerClaims("team", "a1", "z9")
+	nav.waitScreen("z9")
 	restarted.expectSelection(selectionInstance, "gone", "a1", 4)
 	nav.press("j")
 	restarted.waitStatus(selectionInstance, "selected", "a1")
+}
+
+func TestPLeavesAChangedOrGoneSelectionLatchedAndOnlyAMoveKeyClearsIt(t *testing.T) {
+	t.Parallel()
+	n := startGraceWorld(t)
+	nav := n.graceRig("a1", "b1", "c1")
+	nav.press("j", "j")
+	n.waitStatus(selectionInstance, "selected", "b1")
+	changed := claimOf("b1", "team")
+	changed.host = "otherbox"
+	n.keepAlive(n.registerClaim(changed))
+	n.waitStatus(selectionInstance, "changed", "b1")
+	for _, want := range []any{"team", nil} {
+		nav.press("p")
+		n.waitFilter(selectionInstance, want)
+		n.expectSelection(selectionInstance, "changed", "b1", 4)
+	}
+	nav.press("j")
+	n.waitStatus(selectionInstance, "selected", "c1")
+	n.letGo("c1")
+	n.waitForgotten("c1")
+	n.waitStatus(selectionInstance, "gone", "c1")
+	for _, want := range []any{"team", nil} {
+		nav.press("p")
+		n.waitFilter(selectionInstance, want)
+		n.expectSelection(selectionInstance, "gone", "c1", 4)
+	}
+	nav.press("k")
+	n.waitStatus(selectionInstance, "selected", "b1")
+}
+
+func TestAGhostRowHiddenByTheFilterStillSortsWhereItWasSoTheNextMoveKeyFollowsItsPosition(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name         string
+		ghostProject string
+		presses      int
+		want         string
+	}{
+		{"a ghost that sorts after the visible rows", "zz", 4, "e1"},
+		{"a ghost that sorts before the visible rows", "aa", 1, "c1"},
+	}
+	for _, c := range cases {
+		n := startGraceWorld(t)
+		tokens := map[string]string{"g1": n.registerClaim(claimOf("g1", c.ghostProject))}
+		for _, id := range []string{"c1", "d1", "e1"} {
+			tokens[id] = n.registerClaim(claimOf(id, "y"))
+		}
+		n.keepAliveEach(tokens)
+		nav := n.startNavigator(selectionInstance, "g1", "c1", "d1", "e1")
+		for count := 0; count < c.presses; count++ {
+			nav.press("j")
+		}
+		n.waitStatus(selectionInstance, "selected", "g1")
+		n.letGo("g1")
+		n.waitForgotten("g1")
+		n.waitStatus(selectionInstance, "gone", "g1")
+		nav.press("p")
+		n.waitFilter(selectionInstance, "y")
+		nav.press("j")
+		n.waitStatus(selectionInstance, "selected", c.want)
+	}
 }

@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -364,6 +365,36 @@ func (nav *navigator) waitScreen(text string) {
 	}
 }
 
+var reverseVideo = regexp.MustCompile(`\x1b\[(?:[0-9;]*;)?7(?:;[0-9;]*)?m`)
+
+func (nav *navigator) rowLine(id string, also ...string) (string, bool) {
+	lines := strings.Split(nav.terminal.Raw(), "\n")
+	for index := len(lines) - 1; index >= 0; index-- {
+		text := driver.StripEscapes(lines[index])
+		found := strings.Contains(text, id)
+		for _, word := range also {
+			found = found && strings.Contains(text, word)
+		}
+		if found {
+			return lines[index], true
+		}
+	}
+	return "", false
+}
+
+func (nav *navigator) waitRowReverse(want bool, id string, also ...string) {
+	nav.t.Helper()
+	eventually(nav.t, "the row of "+id+" to be reverse video "+map[bool]string{true: "on", false: "off"}[want], func() bool {
+		line, found := nav.rowLine(id, also...)
+		return found && reverseVideo.MatchString(line) == want
+	})
+}
+
+func (n *navigatorWorld) waitFilter(instance string, filter any) {
+	n.t.Helper()
+	n.waitSelection(instance, "the filter to read", func(r selectionResult) bool { return r.reply["filter"] == filter })
+}
+
 func (nav *navigator) waitScreenMatch(pattern string) {
 	nav.t.Helper()
 	if err := nav.terminal.WaitForMatch(regexp.MustCompile(pattern), pollDeadline); err != nil {
@@ -574,3 +605,17 @@ const (
 	sigStop = syscall.SIGSTOP
 	sigCont = syscall.SIGCONT
 )
+
+func captureBin(bin string, env []string, args ...string) (binResult, error) {
+	cmd := exec.Command(bin, args...)
+	cmd.Env = env
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	result := binResult{stdout: out.String(), stderr: errb.String()}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		result.code, err = exit.ExitCode(), nil
+	}
+	return result, err
+}

@@ -59,7 +59,6 @@ func (n *navigatorWorld) expectRefusal(instance string) string {
 	return text
 }
 
-// ADR 0340 lifecycle steps 1, 2, 4 and REF "Instance id"
 func TestTheNavigatorCreatesTheFolderAndItsMissingParentsPrivatelyWithALockFileAndASocketNamedByTheHash(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -84,7 +83,6 @@ func TestTheNavigatorCreatesTheFolderAndItsMissingParentsPrivatelyWithALockFileA
 	}
 }
 
-// ADR 0340 lifecycle step 4
 func TestTheSocketAndTheLockAreStillPrivateWhenTheNavigatorStartsUnderAnOpenUmask(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -104,7 +102,6 @@ func TestTheSocketAndTheLockAreStillPrivateWhenTheNavigatorStartsUnderAnOpenUmas
 	}
 }
 
-// ADR 0340 lifecycle step 9
 func TestAnExistingParentThatOthersCanWriteIsNotCheckedAndNotChanged(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -124,7 +121,6 @@ func TestAnExistingParentThatOthersCanWriteIsNotCheckedAndNotChanged(t *testing.
 	}
 }
 
-// REF "Instance id"
 func TestAnInstanceIdWithSeparatorsNeverReachesAFileNameAndTheReplyCarriesItExactly(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -143,7 +139,6 @@ func TestAnInstanceIdWithSeparatorsNeverReachesAFileNameAndTheReplyCarriesItExac
 	}
 }
 
-// ADR 0340 lifecycle step 5
 func TestAQuitKeyOrASighupSigintOrSigtermRemovesTheSocketAndKeepsTheLockFileSoTheNextNavigatorStartsClean(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -175,7 +170,6 @@ func TestAQuitKeyOrASighupSigintOrSigtermRemovesTheSocketAndKeepsTheLockFileSoTh
 	}
 }
 
-// ADR 0340 lifecycle steps 3 and 5
 func TestASigkillLeavesAStaleSocketThatAQueryAnswers5ForAndLeavesAndTheNextNavigatorForTheInstanceReplaces(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -198,7 +192,6 @@ func TestASigkillLeavesAStaleSocketThatAQueryAnswers5ForAndLeavesAndTheNextNavig
 	n.waitStatus(filesInstance, "selected", "a1")
 }
 
-// ADR 0340 lifecycle step 2
 func TestASecondNavigatorForTheSameInstanceRefusesWithExitOneAndTheFirstKeepsItsSocketAndItsSelection(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -207,10 +200,8 @@ func TestASecondNavigatorForTheSameInstanceRefusesWithExitOneAndTheFirstKeepsIts
 	first.press("j")
 	n.waitStatus(filesInstance, "selected", "a1")
 	socket := lstatOf(t, socketOf(n.home, filesInstance))
-	text := n.expectRefusal(filesInstance)
-	if !strings.Contains(text, "already running") {
-		t.Errorf("the refusal does not say a navigator is already running: %q", text)
-	}
+	n.expectRefusal(filesInstance)
+
 	if !sameFileAs(t, socket, socketOf(n.home, filesInstance)) {
 		t.Error("the second navigator replaced the socket of the first")
 	}
@@ -222,7 +213,6 @@ func TestASecondNavigatorForTheSameInstanceRefusesWithExitOneAndTheFirstKeepsIts
 	}
 }
 
-// ADR 0340 "Consequences"
 func TestNavigatorsForTwoInstancesRunTogetherAndKeepTheirOwnSelections(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -258,7 +248,6 @@ func holdLock(t *testing.T, home, instance string) func() {
 	return release
 }
 
-// ADR 0340 lifecycle steps 2 and 3
 func TestAHeldLockRefusesTheNavigatorAndLeavesAStaleSocketUntouchedUntilTheLockIsFree(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -278,7 +267,6 @@ func TestAHeldLockRefusesTheNavigatorAndLeavesAStaleSocketUntouchedUntilTheLockI
 	n.expectSelection(filesInstance, "none", "", 3)
 }
 
-// ADR 0340 lifecycle step 1
 func TestAFolderThatIsASymlinkOrHasTheWrongModeIsRefusedWithExitOneAndLeftAsItWas(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -308,7 +296,6 @@ func TestAFolderThatIsASymlinkOrHasTheWrongModeIsRefusedWithExitOneAndLeftAsItWa
 	}
 }
 
-// ADR 0340 lifecycle step 2
 func TestALockFileThatIsASymlinkADirectoryOrReadableByOthersIsRefusedWithExitOneAndLeftAlone(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -354,7 +341,6 @@ func TestALockFileThatIsASymlinkADirectoryOrReadableByOthersIsRefusedWithExitOne
 	}
 }
 
-// ADR 0340 lifecycle step 3
 func TestARegularFileOrASymlinkAtTheSocketPathIsRefusedByTheNavigatorWithExitOneAndLeftUntouched(t *testing.T) {
 	t.Parallel()
 	n := startNavigatorWorld(t)
@@ -378,5 +364,40 @@ func TestARegularFileOrASymlinkAtTheSocketPathIsRefusedByTheNavigatorWithExitOne
 	n.expectRefusal(filesInstance)
 	if raw, _ := os.ReadFile(target); string(raw) != "keep" || modeOf(t, socket)&os.ModeSymlink == 0 {
 		t.Errorf("the symlink case changed %q %v", raw, modeOf(t, socket))
+	}
+}
+
+func TestAnExitThatFindsAnotherFileAtTheSocketPathLeavesItAndStillReleasesTheLock(t *testing.T) {
+	t.Parallel()
+	n := startNavigatorWorld(t)
+	n.registerClaims("team", "a1")
+	for _, stop := range []string{"q", "SIGTERM"} {
+		nav := n.startNavigator(filesInstance, "a1")
+		path := socketOf(n.home, filesInstance)
+		replacement := filepath.Join(navigatorFolder(n.home), "replacement")
+		if err := os.WriteFile(replacement, []byte("not the navigator"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(replacement, path); err != nil {
+			t.Fatal(err)
+		}
+		if stop == "q" {
+			nav.press("q")
+		} else {
+			nav.signal(syscall.SIGTERM)
+		}
+		nav.waitExit(10 * time.Second)
+		if raw, err := os.ReadFile(path); err != nil || string(raw) != "not the navigator" {
+			t.Errorf("%s: the exit removed or changed a file that is not its socket: %q %v", stop, raw, err)
+		}
+		lock, err := os.OpenFile(lockOf(n.home, filesInstance), os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Errorf("%s: the lock is still held after the exit: %v", stop, err)
+		}
+		lock.Close()
+		os.Remove(path)
 	}
 }

@@ -25,7 +25,6 @@ func nothingCreatedUnder(t *testing.T, home string) {
 	}
 }
 
-// ADR 0340 "What each changed component reads and writes"
 func TestTheUsageListsTheNavigateAndSelectionCommands(t *testing.T) {
 	t.Parallel()
 	home := shortHome(t, 0)
@@ -40,7 +39,6 @@ func TestTheUsageListsTheNavigateAndSelectionCommands(t *testing.T) {
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestSelectionAcceptsEveryInstanceIdOfOneToOneHundredTwentyEightPrintableBytesAndSaysNoNavigatorIsRunning(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -59,7 +57,6 @@ func TestSelectionAcceptsEveryInstanceIdOfOneToOneHundredTwentyEightPrintableByt
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestSelectionRefusesAnInstanceIdThatIsNotOneToOneHundredTwentyEightPrintableAsciiBytesWithUsageAndExitTwo(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -82,7 +79,6 @@ func TestSelectionRefusesAnInstanceIdThatIsNotOneToOneHundredTwentyEightPrintabl
 	nothingCreatedUnder(t, w.home)
 }
 
-// ADR 0340 "The instance id"
 func TestSelectionWithNoInstanceFromTheFlagOrTheVariableIsAUsageErrorAndNeverFindsAnotherNavigator(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -103,7 +99,6 @@ func TestSelectionWithNoInstanceFromTheFlagOrTheVariableIsAUsageErrorAndNeverFin
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestTheEnvironmentVariableSuppliesTheInstanceWhenTheFlagIsAbsentOrEmptyAndTheFlagWinsOtherwise(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -127,7 +122,6 @@ func TestTheEnvironmentVariableSuppliesTheInstanceWhenTheFlagIsAbsentOrEmptyAndT
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestAnInvalidFlagDoesNotFallBackToAValidVariableAndAnInvalidVariableIsAUsageError(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -144,7 +138,6 @@ func TestAnInvalidFlagDoesNotFallBackToAValidVariableAndAnInvalidVariableIsAUsag
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestTheQueryFindsTheSocketUnderTheHashOfTheInstanceAndNeverUnderTheInstanceItself(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -163,7 +156,6 @@ func TestTheQueryFindsTheSocketUnderTheHashOfTheInstanceAndNeverUnderTheInstance
 	}
 }
 
-// ADR 0340 "The instance id"
 func TestASocketPathOfExactlyThePlatformLimitIsAllowedAndOneByteMoreIsRefusedWithTheLimitAndThePath(t *testing.T) {
 	t.Parallel()
 	limit := socketPathLimit()
@@ -186,7 +178,6 @@ func TestASocketPathOfExactlyThePlatformLimitIsAllowedAndOneByteMoreIsRefusedWit
 	nothingCreatedUnder(t, over)
 }
 
-// ADR 0340 "The instance id"
 func TestTheNavigatorRefusesASocketPathOverThePlatformLimitWithExitOneTheLimitAndThePath(t *testing.T) {
 	t.Parallel()
 	limit := socketPathLimit()
@@ -201,7 +192,6 @@ func TestTheNavigatorRefusesASocketPathOverThePlatformLimitWithExitOneTheLimitAn
 	}
 }
 
-// ADR 0340 "What each changed component reads and writes"
 func TestNavigateWithStandardInputAndOutputThatAreNotTerminalsPrintsTheUsageOnStandardErrorAndExitsTwo(t *testing.T) {
 	t.Parallel()
 	w := startNavigatorWorld(t)
@@ -212,7 +202,6 @@ func TestNavigateWithStandardInputAndOutputThatAreNotTerminalsPrintsTheUsageOnSt
 	nothingCreatedUnder(t, w.home)
 }
 
-// ADR 0340 "The instance id"
 func TestNavigateWithAnInvalidOrMissingInstanceExitsTwoWithTheUsageAndCreatesNothing(t *testing.T) {
 	t.Parallel()
 	w := startNavigatorWorld(t)

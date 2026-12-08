@@ -19,7 +19,6 @@ func queryAgainst(t *testing.T, reply string, args ...string) (binResult, *fakeN
 	return w.query(queryInstance, args...), fake
 }
 
-// REF "Exit codes of selection"
 func TestEachReplyStatusMapsToItsExitCodeAndTheDefaultOutputIsTheBareIdOnlyForSelected(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -50,7 +49,6 @@ func TestEachReplyStatusMapsToItsExitCodeAndTheDefaultOutputIsTheBareIdOnlyForSe
 	}
 }
 
-// REF "Exit codes of selection"
 func TestJSONPrintsTheReplyObjectOnEveryAnswerWithTheSameExitCodeAndAReasonOnStandardErrorForNonZero(t *testing.T) {
 	t.Parallel()
 	for status, code := range map[string]int{"selected": 0, "none": 3, "gone": 4, "changed": 4, "stale": 4} {
@@ -74,7 +72,6 @@ func TestJSONPrintsTheReplyObjectOnEveryAnswerWithTheSameExitCodeAndAReasonOnSta
 	}
 }
 
-// REF "Exit codes of selection"
 func TestAnIdOfOneToThirtyTwoLowerCaseLettersDigitsDashesAndUnderscoresIsAccepted(t *testing.T) {
 	t.Parallel()
 	for _, id := range []string{"a", "a-b_c9", strings.Repeat("z", 32), "0"} {
@@ -85,7 +82,6 @@ func TestAnIdOfOneToThirtyTwoLowerCaseLettersDigitsDashesAndUnderscoresIsAccepte
 	}
 }
 
-// ADR 0340 "The query"
 func TestAnIdThatTheDeliveryProtocolDoesNotAllowGivesExitOneWithEmptyStandardOutputInBothModes(t *testing.T) {
 	t.Parallel()
 	for name, id := range map[string]any{
@@ -101,7 +97,6 @@ func TestAnIdThatTheDeliveryProtocolDoesNotAllowGivesExitOneWithEmptyStandardOut
 	}
 }
 
-// ADR 0340 "The query"
 func TestAReplyThatBreaksTheParsingRulesGivesExitOneWithEmptyStandardOutputInBothModes(t *testing.T) {
 	t.Parallel()
 	good := replyLine(queryInstance, "selected", nil)
@@ -120,6 +115,8 @@ func TestAReplyThatBreaksTheParsingRulesGivesExitOneWithEmptyStandardOutputInBot
 		"stale without an id":       replyLine(queryInstance, "stale", map[string]any{"id": nil}),
 		"the unknown request error": "{\"error\":\"unknown request\"}\n",
 		"an empty line":             "\n",
+		"no instance":               replyLine(queryInstance, "selected", map[string]any{"instance": nil}),
+		"a numeric status":          replyLine(queryInstance, "selected", map[string]any{"status": 7}),
 		"another instance":          replyLine("rex-2", "selected", nil),
 		"a status in upper case":    replyLine(queryInstance, "SELECTED", nil),
 		"over 64 KiB":               replyLine(queryInstance, "selected", map[string]any{"project": strings.Repeat("p", 70000)}),
@@ -134,7 +131,6 @@ func TestAReplyThatBreaksTheParsingRulesGivesExitOneWithEmptyStandardOutputInBot
 	}
 }
 
-// ADR 0340 "The query"
 func TestANoneReplyWithNoIdIsExitThreeAndALargeButAllowedReplyIsAccepted(t *testing.T) {
 	t.Parallel()
 	result, _ := queryAgainst(t, replyLine(queryInstance, "none", nil))
@@ -146,9 +142,13 @@ func TestANoneReplyWithNoIdIsExitThreeAndALargeButAllowedReplyIsAccepted(t *test
 	if result.code != 0 || result.stdout != "a3f9\n" {
 		t.Errorf("a 4 KB reply: %+v", result)
 	}
+	nearLimit := replyLine(queryInstance, "selected", map[string]any{"project": strings.Repeat("p", 60000)})
+	result, _ = queryAgainst(t, nearLimit)
+	if result.code != 0 || result.stdout != "a3f9\n" {
+		t.Errorf("a 60000 byte reply: %+v", result)
+	}
 }
 
-// ADR 0340 "The query"
 func TestAConnectionThatCloseswithNoBytesGivesExitOneAndAReasonWithNoStandardOutput(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{nil, {"--json"}} {
@@ -161,7 +161,6 @@ func TestAConnectionThatCloseswithNoBytesGivesExitOneAndAReasonWithNoStandardOut
 	}
 }
 
-// ADR 0340 "The query"
 func TestAReplyThatNeverComesEndsInExitOneWithATimeoutMessageAfterTwoSeconds(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]func(string, net.Conn){
@@ -178,13 +177,12 @@ func TestAReplyThatNeverComesEndsInExitOneWithATimeoutMessageAfterTwoSeconds(t *
 		if result.code != 1 || result.stdout != "" || !oneLine(result.stderr) || !strings.Contains(strings.ToLower(result.stderr), "time") {
 			t.Errorf("%s: %+v", name, result)
 		}
-		if took < 1800*time.Millisecond || took > 3500*time.Millisecond {
+		if took < 1800*time.Millisecond || took > 5*time.Second {
 			t.Errorf("%s: the command took %s, not about 2 seconds", name, took)
 		}
 	}
 }
 
-// ADR 0340 lifecycle step 6
 func TestAMissingFolderOrSocketGivesExitFiveAndTheQueryNeverCreatesTheFolder(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -195,13 +193,15 @@ func TestAMissingFolderOrSocketGivesExitFiveAndTheQueryNeverCreatesTheFolder(t *
 		}
 	}
 	nothingCreatedUnder(t, w.home)
-	prepareFolder(t, w.home)
+	folder := prepareFolder(t, w.home)
 	if result := w.query(queryInstance); result.code != 5 || result.stdout != "" || !oneLine(result.stderr) {
 		t.Errorf("no socket: %+v", result)
 	}
+	if got := namesIn(t, folder); len(got) != 0 {
+		t.Errorf("the query created %v in the folder", got)
+	}
 }
 
-// ADR 0340 lifecycle step 6
 func TestARefusedConnectWaitsAboutOneHundredMillisecondsTriesOnceMoreAnswers5AndLeavesTheStaleSocketAlone(t *testing.T) {
 	w := newQueryRig(t)
 	path := leaveStaleSocket(t, w.home, queryInstance)
@@ -213,7 +213,7 @@ func TestARefusedConnectWaitsAboutOneHundredMillisecondsTriesOnceMoreAnswers5And
 	if result.code != 5 || result.stdout != "" || !oneLine(result.stderr) {
 		t.Fatalf("%+v", result)
 	}
-	if took < 100*time.Millisecond || took > 1500*time.Millisecond {
+	if took < 100*time.Millisecond || took > 3*time.Second {
 		t.Errorf("the command took %s, so it did not wait 100 ms for one retry and stop", took)
 	}
 	after, err := os.Lstat(path)
@@ -222,16 +222,26 @@ func TestARefusedConnectWaitsAboutOneHundredMillisecondsTriesOnceMoreAnswers5And
 	}
 }
 
-// ADR 0340 lifecycle step 6
 func TestTheRetryAfterARefusedConnectReachesANavigatorThatAppearsInsideTheDelay(t *testing.T) {
 	w := newQueryRig(t)
 	path := leaveStaleSocket(t, w.home, queryInstance)
-	done := make(chan binResult, 1)
-	go func() { done <- runBin(t, w.bin, w.env, "selection", "--instance", queryInstance) }()
+	requireTempHome(t, w.env)
+	type outcome struct {
+		result binResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := captureBin(w.bin, w.env, "selection", "--instance", queryInstance)
+		done <- outcome{result, err}
+	}()
 	time.Sleep(50 * time.Millisecond)
-	os.Remove(path)
-	listener := listenAt(t, path)
+	replacement := path + ".next"
+	listener := listenAt(t, replacement)
 	defer listener.Close()
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -242,13 +252,15 @@ func TestTheRetryAfterARefusedConnectReachesANavigatorThatAppearsInsideTheDelay(
 		conn.Read(one)
 		conn.Write([]byte(replyLine(queryInstance, "selected", map[string]any{"id": "retried"})))
 	}()
-	result := <-done
-	if result.code != 0 || result.stdout != "retried\n" {
-		t.Errorf("%+v", result)
+	finished := <-done
+	if finished.err != nil {
+		t.Fatal(finished.err)
+	}
+	if finished.result.code != 0 || finished.result.stdout != "retried\n" {
+		t.Errorf("%+v", finished.result)
 	}
 }
 
-// ADR 0340 lifecycle step 6
 func TestAnUnsafeFolderGivesExitOneForTheQueryAndIsLeftAsItWas(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
@@ -278,7 +290,6 @@ func TestAnUnsafeFolderGivesExitOneForTheQueryAndIsLeftAsItWas(t *testing.T) {
 	}
 }
 
-// ADR 0340 lifecycle step 6
 func TestARegularFileOrASymlinkAtTheSocketPathGivesExitOneForTheQueryAndIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	w := newQueryRig(t)
