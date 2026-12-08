@@ -62,7 +62,8 @@ uses the screen layout, the sorting, the sanitising, and the polling pace of 009
   line of the screen names a hidden selection. The next move key selects the first visible row for `j` and the last for
   `k`. A move key that lands on a row clears `gone` and `changed`, including a key that lands on the same row because it
   stopped at the first or last row. The baseline for the compared fields is then the current values of the row it lands
-  on. A refresh never moves the selection.
+  on. A refresh never moves the selection. A move key while the selection is `stale` is ignored, so it never selects
+  from old rows.
 - **The filter is for usability and never authority.** The reply names the filter as information, and no caller may
   treat a project as proof that an agent belongs to it.
 - The selection is tracked by agent and not by row position, so a refresh that reorders rows keeps it. It does not
@@ -75,14 +76,15 @@ uses the screen layout, the sorting, the sanitising, and the polling pace of 009
 An instance id names one navigator on a machine. It is any opaque string of 1 to 128 printable ASCII bytes, `0x20`
 through `0x7e`, with no control character.
 
-- `--instance` supplies it, else the environment variable `LANDLINE_NAVIGATOR`. When neither is set, an empty value
-  counts as unset and falls back to the environment variable, or the value is invalid, the command is a usage error and
-  exits `2`. There is no fallback to "any navigator", because a program that asks for a selection must say whose.
+- `--instance` supplies it. When `--instance` is absent or empty, the environment variable `LANDLINE_NAVIGATOR` supplies
+  it, and an empty variable counts as unset. A value that is not valid is a usage error and exits `2`, and an invalid
+  `--instance` does not fall back to the variable. When no value is left, the command is a usage error and exits `2`.
+  There is no fallback to "any navigator", because a program that asks for a selection must say whose.
 - The id is never used as a file name. The socket and lock file names are the first 32 hexadecimal characters of its
   SHA-256, in `~/.local/share/landline/navigators/`: `<hash>.sock` and `<hash>.lock`.
 - The navigator refuses to start, and the query command refuses to run, when the socket path would not fit the
-  platform's limit for a Unix socket path, which is 104 bytes on macOS and 108 on Linux, counting the end byte. A
-  refusal exits `1` and says the path and the limit.
+  platform's limit for a Unix socket path. The path may be at most 103 bytes on macOS and 107 on Linux, not counting the
+  end byte, and a path of exactly that length is allowed. A refusal exits `1` and says the path and the limit.
 - The reply carries the original string. The query command exits `1` when the string differs from the one it asked for.
   A mismatch can come from a hash collision or from a socket that something else put in place.
 
@@ -106,12 +108,17 @@ one JSON line.
   changed, or the last snapshot is stale. `5` there is no navigator for that instance. `2` a usage error. `1` any other
   error.
 - A snapshot is stale when it is more than 2 waits old, and exactly 2 waits is still fresh, or when no snapshot has
-  succeeded yet. The wait is the one that the pacing of 0090 gives for the last attempt, `--interval` or twice the
-  attempt's duration if that is longer, whether the attempt succeeded or failed, and counting any re-register inside it.
-  Age is measured on the monotonic clock from the moment the snapshot arrived. `snapshot_at` shows that moment to the
-  second and is never compared. A failed attempt does not mark the selection stale at once. A slow server therefore does
-  not make a healthy navigator report stale. The query command waits at most 2 seconds in all, from connect to the end
-  of the reply, and exits `1` with a timeout message after that.
+  succeeded yet. The wait is the sleep that the pacing of 0090 sets after an attempt ends: `--interval`, or twice the
+  attempt's duration when the attempt took longer than the interval, whether it succeeded or failed, and counting any
+  re-register inside it. The wait of the last finished attempt is the one used. A manual refresh with `r` is an attempt
+  like the timer's, and the screen refuses `r` while one runs. Age is measured on the monotonic clock from the moment
+  the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A failed attempt does not
+  mark the selection stale at once. A first attempt that runs longer than 2 waits can make the selection report `stale`
+  while it runs, and that is accurate, because the snapshot is old. A unit test with an injected clock owns the boundary
+  of exactly 2 waits. The query command waits at most 2 seconds in all, from the start of the command, over its checks,
+  the connect, the retry delay, and the reply, and exits `1` with a timeout message after that.
+- The query command accepts only one line that ends with a newline, is valid JSON within 64 KiB, and has a known
+  `status`. Anything else is exit `1`.
 - Precedence when more than one case applies: nothing selected gives `3` before any other status. Then gone or changed
   give `4`, and stale gives `4`, so a caller that sees `4` reads `status` in the JSON to learn which. `gone` wins over
   `changed`, because it is the later fact, and both win over `stale`.
@@ -143,8 +150,9 @@ crash, a hostile file in the folder, and a networked home.
    by itself and step 5 is its only removal.
 
 1. At exit the navigator removes the socket only when its device and inode are the ones it created, and then releases
-   the lock. The inode check makes either order safe, and this order leaves no moment where a new navigator holds the
-   lock and finds the old socket. A crash leaves a stale socket, and only the next navigator start, under the lock,
+   the lock. `SIGHUP`, `SIGINT`, and `SIGTERM` count as a quit and run this step, so a closed terminal or pane cleans
+   up. The inode check makes either order safe, and this order leaves no moment where a new navigator holds the lock and
+   finds the old socket. A crash or `SIGKILL` leaves a stale socket, and only the next navigator start, under the lock,
    cleans it.
 
 1. The query command deletes nothing. It checks the folder as above, then runs `lstat` on the socket, which must be a
@@ -154,24 +162,26 @@ crash, a hostile file in the folder, and a networked home.
    own slot for the 2 second deadline. The query command maps what it sees like this, within one 2 second budget that
    includes the retry delay:
 
-   | Case                                                                             | Answer                          |
-   | -------------------------------------------------------------------------------- | ------------------------------- |
-   | The socket vanishes between the check and the connect                            | `5`                             |
-   | The connect is refused, or fails with `EAGAIN` on a full backlog                 | Wait 100 ms, try once more, `5` |
-   | The connect blocks past the budget                                               | `1`, timeout                    |
-   | The navigator closed the connection with no bytes, as it does past 16 at once    | `1`, no reply                   |
-   | The request line is over 64 bytes or has no newline, so the navigator sends none | `1`, no reply                   |
+   | Case                                                                          | Answer                          |
+   | ----------------------------------------------------------------------------- | ------------------------------- |
+   | The socket vanishes between the check and the connect                         | `5`                             |
+   | The connect is refused, or fails with `EAGAIN`                                | Wait 100 ms, try once more, `5` |
+   | The connect blocks past the budget                                            | `1`, timeout                    |
+   | The navigator closed the connection with no bytes, as it does past 16 at once | `1`, no reply                   |
 
-   A full backlog can make a live navigator look gone on either platform, so `5` means "not confirmed running" and a
-   caller may try again.
+   The connect has a deadline inside the budget. A full backlog gives `ECONNREFUSED` on macOS and, on Linux, blocks or
+   gives `EAGAIN`, so a live navigator can answer `5` or `1`. `5` means "not confirmed running", and a caller may try
+   again. A raw client that sends a line over 64 bytes, or no newline, gets no reply, and the query command never sends
+   one.
 
 1. The navigator reads the peer's user id the same way on each connection and drops a connection from another user. It
    reads one line of at most 64 bytes with a 2 second deadline, answers once, and closes.
 
-1. The check of step 1 covers the `navigators` folder and not its parents. `~/.local/share/landline/` and `~/.local/`
-   are created with mode `0700` when missing, and an existing parent is not checked, even if a group or anyone can write
-   to it. The user id checks bound that: another user who swaps the folder or the socket fails the owner check of step
-   1, the owner check of the socket, or the peer check.
+1. The check of step 1 covers the `navigators` folder and not its parents. `~/.local/`, `~/.local/share/`, and
+   `~/.local/share/landline/` are created with mode `0700` when missing, and an existing parent is not checked, even if
+   a group or anyone can write to it. Another user who can write there could swap the folder between the check and the
+   open, which can deny service, and cannot read a reply: the owner checks and the peer check refuse a folder, socket,
+   or peer that is not the person's.
 
 1. The `navigators` folder must be on a local file system. `flock` on a networked home is unreliable, so a navigator
    there could run twice. The reference doc says so.
@@ -183,10 +193,13 @@ crash, a hostile file in the folder, and a networked home.
   would have, and its state cell reads `gone` besides the dimming of 0180, so the two are not confused. It stays `gone`
   until the person moves, even when the same id appears again, because a new registration of that id may be another
   agent. A ghost row keeps its sort position, the place where its last known fields sort in the screen order. The next
-  `j` selects the first visible row at or after that position, or the last visible row when none follows. The next `k`
-  selects the last visible row before it, or the first visible row when none precedes. The ghost row then disappears.
-  The ghost row follows the filter like any other row, and the rule for a hidden selection applies only to a live
-  selection. With no visible row, the selection stays `gone`. A `changed` selection whose agent then leaves is `gone`.
+  `j` selects the first visible row other than the ghost row at or after that position, or the last visible row other
+  than the ghost row when none follows. The next `k` selects the last visible row other than the ghost row before it, or
+  the first such row when none precedes. The ghost row then disappears. The ghost row follows the filter like any other
+  row, and the rule for a hidden selection applies only to a live selection. A live row that is hidden has no place on
+  screen, and a ghost keeps a known place, which is why the two rules differ. With no visible row other than the ghost
+  row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to the `p` cycle. A
+  `changed` selection whose agent then leaves is `gone`.
 - **The server restarts or its secret rotates.** The navigator uses the observer re-register of 0090 on a `401`. The
   selection reports `stale` once the last snapshot is more than 2 waits old, until a snapshot succeeds. The first
   snapshot after a restart may lack the selected agent, and the selection then reports `gone`. The person selects again

@@ -12,9 +12,10 @@ landline navigate --instance <id> [--project <p>] [--interval D]
 landline selection --instance <id> [--json]
 ```
 
-`--instance` wins over the environment variable `LANDLINE_NAVIGATOR`. An empty value counts as unset, and an empty
-`--instance` falls back to the variable. With neither, or with an invalid value, both commands print the usage on
-standard error and exit `2`. `--interval` is the Go duration of the screen, default `2s`, floor `500ms`.
+`--instance` wins over the environment variable `LANDLINE_NAVIGATOR`. An empty or absent `--instance` falls back to the
+variable, and an empty variable counts as unset. An invalid `--instance` does not fall back. With no value, or with an
+invalid value, both commands print the usage on standard error and exit `2`. `--interval` is the Go duration of the
+screen, default `2s`, floor `500ms`.
 
 ### Keys
 
@@ -33,11 +34,13 @@ that lands on a row clears `gone` and `changed`, including a key that lands on t
 first or last row, and the compared fields are then the current values of that row. A refresh never moves the selection.
 From a project filter that has no row, `p` goes to all.
 
-A `gone` row stays in the list, dimmed, with `gone` in its state cell and the project it last had. It keeps its sort
-position, where its last known fields sort in the screen order, and it follows the filter like any row. The next `j`
-selects the first visible row at or after that position, or the last visible row when none follows. The next `k` selects
-the last visible row before it, or the first visible row when none precedes. The row then disappears. With no visible
-row, the selection stays `gone`. A `changed` selection whose agent then leaves is `gone`.
+A move key while the selection is `stale` is ignored. A `gone` row stays in the list, dimmed, with `gone` in its state
+cell and the project it last had. It keeps its sort position, where its last known fields sort in the screen order, and
+it follows the filter like any row. The next `j` selects the first visible row other than the ghost row at or after that
+position, or the last such row when none follows. The next `k` selects the last visible row other than the ghost row
+before it, or the first such row when none precedes. The ghost row then disappears. With no visible row other than the
+ghost row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to the `p` cycle. A
+`changed` selection whose agent then leaves is `gone`.
 
 `navigate` with standard input or output that is not a terminal prints the usage on standard error and exits `2`.
 
@@ -52,8 +55,9 @@ socket = <folder><hash>.sock
 lock   = <folder><hash>.lock
 ```
 
-The socket path, with its end byte, must be shorter than the platform limit: 104 on macOS, 108 on Linux. Both commands
-exit `1` and name the path and the limit when it is not.
+The socket path may be at most 103 bytes on macOS and 107 on Linux, not counting the end byte. A path of exactly that
+length is allowed, and a test covers the boundary. Both commands exit `1` and name the path and the limit when it is
+longer.
 
 ## Protocol
 
@@ -100,39 +104,45 @@ one line, with no newline inside it.
 | `gone`     | The selected id was missing from a snapshot. It stays so even when the id returns             | Until a move key |
 | `changed`  | The id's host, harness, session, folder, branch, or worktree differ from when it was selected | Until a move key |
 
-The wait is the one that the pacing of 0090 gives for the last attempt: `--interval`, or twice the attempt's duration if
-that is longer, whether the attempt succeeded or failed, counting any re-register inside it. Age uses the monotonic
-clock from the moment the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A
-failed attempt does not mark the selection stale at once. Precedence: `none`, then `gone`, then `changed`, then `stale`,
-then `selected`. A `gone` agent stays `gone` over an earlier `changed`. A caller that gets `gone` or `changed` needs a
-person to press a key.
+The wait is the sleep that the pacing of 0090 sets after an attempt ends: `--interval`, or twice the attempt's duration
+when the attempt took longer than the interval, whether it succeeded or failed, counting any re-register inside it. The
+wait of the last finished attempt is the one used. `r` starts an attempt like the timer's, and is refused while one
+runs. A first attempt that runs longer than 2 waits can make the selection report `stale` while it runs, because the
+snapshot is old. A unit test with an injected clock owns the boundary of exactly 2 waits. Age uses the monotonic clock
+from the moment the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A failed
+attempt does not mark the selection stale at once. Precedence: `none`, then `gone`, then `changed`, then `stale`, then
+`selected`. A `gone` agent stays `gone` over an earlier `changed`. A caller that gets `gone` or `changed` needs a person
+to press a key.
 
 ## Exit codes of `selection`
 
-| Code | Means                                                                                    | Standard output |
-| ---- | ---------------------------------------------------------------------------------------- | --------------- |
-| `0`  | A fresh selection                                                                        | The id, or JSON |
-| `2`  | Usage error                                                                              | Empty           |
-| `3`  | Nothing selected                                                                         | Empty, or JSON  |
-| `4`  | `gone`, `changed`, or `stale`                                                            | Empty, or JSON  |
-| `5`  | No navigator confirmed: the folder or socket is missing, or the connect is refused twice | Empty           |
-| `1`  | Any other error                                                                          | Empty           |
+| Code | Means                                                                                                | Standard output |
+| ---- | ---------------------------------------------------------------------------------------------------- | --------------- |
+| `0`  | A fresh selection                                                                                    | The id, or JSON |
+| `2`  | Usage error                                                                                          | Empty           |
+| `3`  | Nothing selected                                                                                     | Empty, or JSON  |
+| `4`  | `gone`, `changed`, or `stale`                                                                        | Empty, or JSON  |
+| `5`  | No navigator confirmed: the folder or socket is missing, or the connect is refused or `EAGAIN` twice | Empty           |
+| `1`  | Any other error                                                                                      | Empty           |
 
 Code `1` covers: an unsafe folder or socket, a peer that is not the current user, a reply whose `instance` differs from
 the one asked for, a reply that is not valid JSON, a timeout, no reply, and an agent id in the reply that is not 1 to 32
 lower case letters, digits, `-`, or `_`. The last gives empty standard output in both modes.
 
-The query command works inside one 2 second budget, which includes the retry delay:
+The query command accepts only one line that ends with a newline, is valid JSON within 64 KiB, and has a known `status`.
+Anything else is exit `1`. It works inside one 2 second budget, from the start of the command, over its checks, the
+connect with a deadline, the retry delay, and the reply:
 
-| Case                                                                             | Answer                          |
-| -------------------------------------------------------------------------------- | ------------------------------- |
-| The socket vanishes between the check and the connect                            | `5`                             |
-| The connect is refused, or fails with `EAGAIN` on a full backlog                 | Wait 100 ms, try once more, `5` |
-| The connect blocks past the budget                                               | `1`, timeout                    |
-| The navigator closed the connection with no bytes, as it does past 16 at once    | `1`, no reply                   |
-| The request line is over 64 bytes or has no newline, so the navigator sends none | `1`, no reply                   |
+| Case                                                                          | Answer                          |
+| ----------------------------------------------------------------------------- | ------------------------------- |
+| The socket vanishes between the check and the connect                         | `5`                             |
+| The connect is refused, or fails with `EAGAIN`                                | Wait 100 ms, try once more, `5` |
+| The connect blocks past the budget                                            | `1`, timeout                    |
+| The navigator closed the connection with no bytes, as it does past 16 at once | `1`, no reply                   |
 
-A full backlog can make a live navigator look gone on either platform, so a caller may try again.
+A full backlog gives `ECONNREFUSED` on macOS and, on Linux, blocks or gives `EAGAIN`, so a live navigator can answer `5`
+or `1`, and a caller may try again. A raw client that sends a line over 64 bytes, or no newline, gets no reply. The
+query command never sends one.
 
 Default output is the agent id and a newline, only with exit `0`. Every other exit prints a one-line reason on standard
 error. `--json` prints the reply object on every answer and uses the same exit code, so the caller reads `status` to
@@ -151,14 +161,17 @@ learn why a `4` came.
 1. `lstat` the socket path. Missing is fine. A socket owned by the current user is unlinked. Anything else is refused.
 1. Set umask `0177`, bind, and restore the umask, before the screen starts. Turn off unlink on close for the listener.
    Record the socket's device and inode.
-1. At exit, unlink the socket only when its device and inode still match, and then release the lock.
+1. At exit, unlink the socket only when its device and inode still match, and then release the lock. `SIGHUP`, `SIGINT`,
+   and `SIGTERM` count as a quit and run this step. `SIGKILL` and a crash leave a stale socket.
 
 `selection` never creates or deletes a file. It checks the folder as step 2 does, then the socket with `lstat`, then
 connects, then compares the peer's user id (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS) with its own.
 
-Only the `navigators` folder is checked. Its missing parents are created with mode `0700`, and an existing parent is not
-checked, even if a group or anyone can write to it. The user id checks bound that: another user who swaps the folder or
-the socket fails the folder owner check, the socket owner check, or the peer check.
+Only the `navigators` folder is checked. Its missing parents, `~/.local/`, `~/.local/share/`, and
+`~/.local/share/landline/`, are created with mode `0700`, and an existing parent is not checked, even if a group or
+anyone can write to it. Another user who can write there could swap the folder between the check and the open, which can
+deny service, and cannot read a reply: the owner checks and the peer check refuse a folder, socket, or peer that is not
+the person's.
 
 The folder must be on a local file system. `flock` over NFS and similar mounts is unreliable, and a navigator could then
 run twice for one instance.

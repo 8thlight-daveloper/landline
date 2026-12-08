@@ -29,9 +29,10 @@ there is no `config.toml`. They read `$HOME/.config/landline/machine.key` to sig
 [0200](../decisions/0200-a-machine-joins-with-an-invite-code-and-a-keypair-that-outlasts-secret-rotation.md) says. They
 write the terminal and standard output. The navigator and its query command
 ([0340](../decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)) also use
-`$HOME/.local/share/landline/navigators/`: `navigate` creates the folder and its missing parents, creates a lock file
-and a socket there, removes a stale socket that it owns under the lock, and removes its own socket at exit. `selection`
-reads the folder and connects to the socket, and deletes nothing. They write no other file.
+`$HOME/.local/share/landline/navigators/`: `navigate` creates the folder and its missing parents `$HOME/.local/`,
+`$HOME/.local/share/`, and `$HOME/.local/share/landline/` with mode `0700`, creates a lock file and a socket there,
+removes a stale socket that it owns under the lock, and removes its own socket at exit. `selection` reads the folder and
+connects to the socket, and deletes nothing. They write no other file.
 
 `menubar/viewer` is the set of packages of the `menubar/` Go module, outside `internal/`, built on macOS only
 ([0140](../decisions/0140-a-macos-menu-bar-item-shows-agents-runs-the-switchboard-and-sets-up-harnesses.md)). Like
