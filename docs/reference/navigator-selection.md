@@ -12,9 +12,9 @@ landline navigate --instance <id> [--project <p>] [--interval D]
 landline selection --instance <id> [--json]
 ```
 
-`--instance` wins over the environment variable `LANDLINE_NAVIGATOR`. An empty value counts as unset. With neither, or
-with an invalid value, both commands print the usage on standard error and exit `2`. `--interval` is the Go duration of
-the screen, default `2s`, floor `500ms`.
+`--instance` wins over the environment variable `LANDLINE_NAVIGATOR`. An empty value counts as unset, and an empty
+`--instance` falls back to the variable. With neither, or with an invalid value, both commands print the usage on
+standard error and exit `2`. `--interval` is the Go duration of the screen, default `2s`, floor `500ms`.
 
 ### Keys
 
@@ -28,12 +28,18 @@ the screen, default `2s`, floor `500ms`.
 
 `p` is not a move key. It changes the list and never the selection. When the filter hides the selected agent, the
 selection stays, the reply keeps reporting it with the filter, and the status line names it as hidden. The next move key
-selects the first visible row for `j` and the last for `k`. A move key with no visible row changes nothing. Only a move
-key that selects a row clears `gone` or `changed`. To confirm a `changed` row, move off it and back. A refresh never
-moves the selection.
+selects the first visible row for `j` and the last for `k`. A move key with no visible row changes nothing. A move key
+that lands on a row clears `gone` and `changed`, including a key that lands on the same row because it stopped at the
+first or last row, and the compared fields are then the current values of that row. A refresh never moves the selection.
+From a project filter that has no row, `p` goes to all.
 
-A `gone` row stays in the list, dimmed, with `gone` in its state cell and the project it last had. The next move key
-that finds a visible row selects relative to its place, and the row then disappears.
+A `gone` row stays in the list, dimmed, with `gone` in its state cell and the project it last had. It keeps its sort
+position, where its last known fields sort in the screen order, and it follows the filter like any row. The next `j`
+selects the first visible row at or after that position, or the last visible row when none follows. The next `k` selects
+the last visible row before it, or the first visible row when none precedes. The row then disappears. With no visible
+row, the selection stays `gone`. A `changed` selection whose agent then leaves is `gone`.
+
+`navigate` with standard input or output that is not a terminal prints the usage on standard error and exits `2`.
 
 ## Instance id
 
@@ -63,7 +69,7 @@ connection at once. A line that is not `selection` gets `{"error":"unknown reque
 | `status`      | text           | always                    | `selected`, `none`, `gone`, `changed`, or `stale`         |
 | `instance`    | text           | always                    | The instance id exactly as the navigator was started with |
 | `filter`      | text or `null` | always                    | The project filter, or `null` for all                     |
-| `server`      | text           | always                    | The server address of the last snapshot                   |
+| `server`      | text           | always                    | The server address from the config, never from a snapshot |
 | `snapshot_at` | RFC 3339 UTC   | after a first snapshot    | When the last successful snapshot was taken               |
 | `identity`    | text           | when an agent is selected | Always `unverified`                                       |
 | `id`          | text           | when an agent is selected | The agent id                                              |
@@ -76,6 +82,11 @@ connection at once. A line that is not `selection` gets `{"error":"unknown reque
 values of the last snapshot that held the agent. `changed` carries the current values, and the reply never says which
 field differed. The project is not compared, because `POST /v1/attach` updates it on a live registration.
 
+A `none` reply can come before any snapshot, so a caller cannot tell a server that is down from nothing selected.
+
+The compared fields are the fields of a row of `GET /v1/agents`, as `Agent` in `tui/internal/hubclient/types.go` and
+`AgentInfo` in `internal/model/model.go` carry them.
+
 There is no session field, token, secret, or key. Text fields pass through the sanitising of the screen. The reply is
 one line, with no newline inside it.
 
@@ -83,15 +94,18 @@ one line, with no newline inside it.
 
 | Status     | Means                                                                                         | Latches          |
 | ---------- | --------------------------------------------------------------------------------------------- | ---------------- |
-| `none`     | The person has not moved a key since the navigator started, or the filter emptied the list    | No               |
-| `selected` | An agent is selected, and a snapshot at most 2 refresh intervals old shows it unchanged       |                  |
-| `stale`    | The last snapshot is more than 2 refresh intervals old, or none has succeeded                 |                  |
+| `none`     | No move key has selected a row since the navigator started                                    | No               |
+| `selected` | An agent is selected, and the last snapshot is at most 2 waits old and shows it unchanged     |                  |
+| `stale`    | The last snapshot is more than 2 waits old, or none has succeeded                             |                  |
 | `gone`     | The selected id was missing from a snapshot. It stays so even when the id returns             | Until a move key |
 | `changed`  | The id's host, harness, session, folder, branch, or worktree differ from when it was selected | Until a move key |
 
-The refresh interval is the wait that the pacing of 0090 chose after the last attempt, never less than `--interval`.
-Precedence: `none`, then `gone` or `changed`, then `stale`, then `selected`. A caller that gets `gone` or `changed`
-needs a person to press a key.
+The wait is the one that the pacing of 0090 gives for the last attempt: `--interval`, or twice the attempt's duration if
+that is longer, whether the attempt succeeded or failed, counting any re-register inside it. Age uses the monotonic
+clock from the moment the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A
+failed attempt does not mark the selection stale at once. Precedence: `none`, then `gone`, then `changed`, then `stale`,
+then `selected`. A `gone` agent stays `gone` over an earlier `changed`. A caller that gets `gone` or `changed` needs a
+person to press a key.
 
 ## Exit codes of `selection`
 
@@ -105,14 +119,24 @@ needs a person to press a key.
 | `1`  | Any other error                                                                          | Empty           |
 
 Code `1` covers: an unsafe folder or socket, a peer that is not the current user, a reply whose `instance` differs from
-the one asked for, a reply that is not valid JSON, a timeout, and an id that is not 1 to 32 lower case letters, digits,
-`-`, or `_`.
+the one asked for, a reply that is not valid JSON, a timeout, no reply, and an agent id in the reply that is not 1 to 32
+lower case letters, digits, `-`, or `_`. The last gives empty standard output in both modes.
 
-A refused connect can also come from a live navigator on macOS when its backlog is full, so a caller may try again.
+The query command works inside one 2 second budget, which includes the retry delay:
 
-Default output is the id and a newline, only with exit `0`. Every other exit prints a one-line reason on standard error.
-`--json` prints the reply object on every answer and uses the same exit code, so the caller reads `status` to learn why
-a `4` came.
+| Case                                                                             | Answer                          |
+| -------------------------------------------------------------------------------- | ------------------------------- |
+| The socket vanishes between the check and the connect                            | `5`                             |
+| The connect is refused, or fails with `EAGAIN` on a full backlog                 | Wait 100 ms, try once more, `5` |
+| The connect blocks past the budget                                               | `1`, timeout                    |
+| The navigator closed the connection with no bytes, as it does past 16 at once    | `1`, no reply                   |
+| The request line is over 64 bytes or has no newline, so the navigator sends none | `1`, no reply                   |
+
+A full backlog can make a live navigator look gone on either platform, so a caller may try again.
+
+Default output is the agent id and a newline, only with exit `0`. Every other exit prints a one-line reason on standard
+error. `--json` prints the reply object on every answer and uses the same exit code, so the caller reads `status` to
+learn why a `4` came.
 
 ## Lifecycle checks
 
@@ -127,13 +151,14 @@ a `4` came.
 1. `lstat` the socket path. Missing is fine. A socket owned by the current user is unlinked. Anything else is refused.
 1. Set umask `0177`, bind, and restore the umask, before the screen starts. Turn off unlink on close for the listener.
    Record the socket's device and inode.
-1. At exit, unlink the socket only when its device and inode still match.
+1. At exit, unlink the socket only when its device and inode still match, and then release the lock.
 
 `selection` never creates or deletes a file. It checks the folder as step 2 does, then the socket with `lstat`, then
 connects, then compares the peer's user id (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS) with its own.
 
 Only the `navigators` folder is checked. Its missing parents are created with mode `0700`, and an existing parent is not
-checked.
+checked, even if a group or anyone can write to it. The user id checks bound that: another user who swaps the folder or
+the socket fails the folder owner check, the socket owner check, or the peer check.
 
 The folder must be on a local file system. `flock` over NFS and similar mounts is unreliable, and a navigator could then
 run twice for one instance.
@@ -201,6 +226,13 @@ JSON when the agent left, with the exit code `4`. The values are the last known,
 
 ```
 {"status":"gone","instance":"rex-1","filter":null,"server":"127.0.0.1:7777","snapshot_at":"2026-12-07T21:30:06Z","identity":"unverified","id":"b7c2","host":"devbox","harness":"codex","project":"landline"}
+```
+
+JSON with a project filter that hides the selected agent. The selection stays, and the filter says why the row is not on
+screen. The exit code is `0` while the snapshot is fresh and `4` once it is stale:
+
+```
+{"status":"selected","instance":"rex-1","filter":"docs","server":"127.0.0.1:7777","snapshot_at":"2026-12-07T21:30:08Z","identity":"unverified","id":"a3f9","host":"devbox","harness":"claude-code","project":"landline","state":"connected"}
 ```
 
 ### Calling it from a shell
