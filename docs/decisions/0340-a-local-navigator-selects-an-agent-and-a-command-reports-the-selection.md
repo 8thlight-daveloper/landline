@@ -58,12 +58,15 @@ uses the screen layout, the sorting, the sanitising, and the polling pace of 009
   `--project <p>` sets the first filter, and `p` from a project that has no row goes to all. An agent with no project
   shows only under all. `r` refreshes at once and `q` or ctrl+c quits.
 - Pressing `p` changes only what the list shows and never the selection, and it is not a move key. When the filter hides
-  the selected agent, the selection stays and the reply keeps reporting it, with the filter in the reply. The status
+  a live selected agent, the selection stays and the reply keeps reporting it, with the filter in the reply. The status
   line of the screen names a hidden selection. The next move key selects the first visible row for `j` and the last for
-  `k`. A move key that lands on a row clears `gone` and `changed`, including a key that lands on the same row because it
-  stopped at the first or last row. The baseline for the compared fields is then the current values of the row it lands
-  on. A refresh never moves the selection. A move key while the selection is `stale` is ignored, so it never selects
-  from old rows.
+  `k`. A `gone` selection follows the ghost row rule instead, below. A move key that lands on a row clears `gone` and
+  `changed`, including a key that lands on the same row because it stopped at the first or last row. The baseline for
+  the compared fields is then the current values of the row it lands on. A refresh never moves the selection. A move key
+  is ignored whenever the last snapshot is more than 2 waits old or none has succeeded, whatever status the reply
+  reports, so a move never selects from old rows. A latched `gone` or `changed` therefore stays until a fresh snapshot
+  lets the key land. For example, with the server down and a `gone` selection, `j` does nothing until a snapshot
+  succeeds.
 - **The filter is for usability and never authority.** The reply names the filter as information, and no caller may
   treat a project as proof that an agent belongs to it.
 - The selection is tracked by agent and not by row position, so a refresh that reorders rows keeps it. It does not
@@ -94,16 +97,18 @@ through `0x7e`, with no control character.
 one JSON line.
 
 - The default output is the agent id and a newline and nothing else. It prints only for a fresh selection. In every
-  other case standard output is empty and a one-line reason goes to standard error, including for `3`. A reply whose
-  agent id is not 1 to 32 lowercase letters, digits, `-`, or `_`, as the delivery protocol requires of an id, gives exit
-  `1` with empty standard output in both modes, and the reason on standard error.
-- `--json` prints the reply as an object on every answer the navigator gives, with a `status` field. Every reply holds
-  `status`, `instance`, `filter`, and `server`, which is the server address from the config and not a value of a
-  snapshot, and `snapshot_at` after a first snapshot. A `none` reply can therefore come before any snapshot, and a
-  caller cannot tell a server that is down from nothing selected. This is accepted. When an agent is selected, it also
-  holds `id`, `host`, `harness`, `project`, and `identity`, whose value is `unverified`, and `state` except for `gone`.
-  The values come from the latest snapshot, so `changed` carries the current values and never says which field differed.
-  `gone` carries the values of the last snapshot that held the agent. The reply has no session field and no token.
+  other case standard output is empty and a one-line reason goes to standard error, including for `3`. Every non-zero
+  exit writes a one-line reason on standard error in both modes. A reply whose agent id is not 1 to 32 lowercase
+  letters, digits, `-`, or `_`, as the delivery protocol requires of an id, gives exit `1` with empty standard output in
+  both modes, and the reason on standard error.
+- `--json` prints the reply as an object on every answer the navigator gives, with a `status` field, except where the
+  exit code is `1`, where standard output is empty. Every reply holds `status`, `instance`, `filter`, and `server`,
+  which is the server address from the config and not a value of a snapshot, and `snapshot_at` after a first snapshot. A
+  `none` reply can therefore come before any snapshot, and a caller cannot tell a server that is down from nothing
+  selected. This is accepted. When an agent is selected, it also holds `id`, `host`, `harness`, `project`, and
+  `identity`, whose value is `unverified`, and `state` except for `gone`. The values come from the latest snapshot, so
+  `changed` carries the current values and never says which field differed. `gone` carries the values of the last
+  snapshot that held the agent. The reply has no session field and no token.
 - Exit codes: `0` a fresh selection. `3` nothing is selected. `4` the selected agent is gone, its identity fields
   changed, or the last snapshot is stale. `5` there is no navigator for that instance. `2` a usage error. `1` any other
   error.
@@ -113,12 +118,14 @@ one JSON line.
   re-register inside it. The wait of the last finished attempt is the one used. A manual refresh with `r` is an attempt
   like the timer's, and the screen refuses `r` while one runs. Age is measured on the monotonic clock from the moment
   the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A failed attempt does not
-  mark the selection stale at once. A first attempt that runs longer than 2 waits can make the selection report `stale`
-  while it runs, and that is accurate, because the snapshot is old. A unit test with an injected clock owns the boundary
-  of exactly 2 waits. The query command waits at most 2 seconds in all, from the start of the command, over its checks,
-  the connect, the retry delay, and the reply, and exits `1` with a timeout message after that.
-- The query command accepts only one line that ends with a newline, is valid JSON within 64 KiB, and has a known
-  `status`. Anything else is exit `1`.
+  mark the selection stale at once. When no snapshot has succeeded, the selection is stale outright. An attempt that
+  outlasts 2 waits of the previous attempt, counted from the last snapshot, makes the selection report `stale` while it
+  runs, and a single spike can flicker it. This is accepted, because the snapshot is old. A unit test with an injected
+  clock owns the boundary of exactly 2 waits. The query command waits at most 2 seconds in all, from the start of the
+  command, over its checks, the connect, the retry delay, and the reply, and exits `1` with a timeout message after
+  that.
+- The query command accepts only one line that ends with a newline, with no bytes after it, that is a JSON object within
+  64 KiB and has a known `status`, and that holds an `id` unless the status is `none`. Anything else is exit `1`.
 - Precedence when more than one case applies: nothing selected gives `3` before any other status. Then gone or changed
   give `4`, and stale gives `4`, so a caller that sees `4` reads `status` in the JSON to learn which. `gone` wins over
   `changed`, because it is the later fact, and both win over `stale`.
@@ -159,20 +166,20 @@ crash, a hostile file in the folder, and a networked home.
    socket owned by the current user, and connects. Once connected, it reads the peer's user id (`SO_PEERCRED` on Linux,
    `LOCAL_PEERCRED` on macOS) and refuses a peer that is not the current user. The navigator serves each connection in
    its own goroutine, at most 16 at once, and closes any further connection at once, so one silent client holds only its
-   own slot for the 2 second deadline. The query command maps what it sees like this, within one 2 second budget that
-   includes the retry delay:
+   own slot for the 2 second deadline. The query command dials without blocking, with a deadline inside the budget, and
+   maps what it sees like this, within one 2 second budget that includes the retry delay. When the retry delay would
+   pass the budget, it skips the retry and answers `5`:
 
    | Case                                                                          | Answer                          |
    | ----------------------------------------------------------------------------- | ------------------------------- |
    | The socket vanishes between the check and the connect                         | `5`                             |
    | The connect is refused, or fails with `EAGAIN`                                | Wait 100 ms, try once more, `5` |
-   | The connect blocks past the budget                                            | `1`, timeout                    |
+   | The connect does not finish within the budget                                 | `1`, timeout                    |
    | The navigator closed the connection with no bytes, as it does past 16 at once | `1`, no reply                   |
 
-   The connect has a deadline inside the budget. A full backlog gives `ECONNREFUSED` on macOS and, on Linux, blocks or
-   gives `EAGAIN`, so a live navigator can answer `5` or `1`. `5` means "not confirmed running", and a caller may try
-   again. A raw client that sends a line over 64 bytes, or no newline, gets no reply, and the query command never sends
-   one.
+   A full backlog gives `ECONNREFUSED` on macOS and `EAGAIN` on Linux, so a live navigator can answer `5`. `5` means
+   "not confirmed running", and a caller may try again. A raw client that sends a line over 64 bytes, or no newline,
+   gets no reply, and the query command never sends one.
 
 1. The navigator reads the peer's user id the same way on each connection and drops a connection from another user. It
    reads one line of at most 64 bytes with a 2 second deadline, answers once, and closes.
@@ -192,14 +199,17 @@ crash, a hostile file in the folder, and a networked home.
   row by itself. The ghost row keeps the project of the last snapshot that held it, so a filter shows or hides it as it
   would have, and its state cell reads `gone` besides the dimming of 0180, so the two are not confused. It stays `gone`
   until the person moves, even when the same id appears again, because a new registration of that id may be another
-  agent. A ghost row keeps its sort position, the place where its last known fields sort in the screen order. The next
-  `j` selects the first visible row other than the ghost row at or after that position, or the last visible row other
-  than the ghost row when none follows. The next `k` selects the last visible row other than the ghost row before it, or
-  the first such row when none precedes. The ghost row then disappears. The ghost row follows the filter like any other
-  row, and the rule for a hidden selection applies only to a live selection. A live row that is hidden has no place on
-  screen, and a ghost keeps a known place, which is why the two rules differ. With no visible row other than the ghost
-  row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to the `p` cycle. A
-  `changed` selection whose agent then leaves is `gone`.
+  agent. When the id returns, both rows show: the ghost row, and a live row for the new registration. Reverse video
+  stays on the ghost row while the selection is `gone`. A move key that lands on the live row of the same id is an
+  ordinary move, so it clears `gone` and sets the baseline to the new values. A ghost row keeps its sort position, the
+  place where its last known fields sort in the screen order. The next `j` selects the first visible row other than the
+  ghost row at or after that position, or the last visible row other than the ghost row when none follows. The next `k`
+  selects the last visible row other than the ghost row before it, or the first such row when none precedes. The ghost
+  row then disappears. The ghost row follows the filter like any other row, and the rule for a hidden selection applies
+  only to a live selection, and the ghost row rule applies only to a `gone` one. A live row that is hidden has no place
+  on screen, and a ghost keeps a known place, which is why the two rules differ. With no visible row other than the
+  ghost row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to the `p` cycle.
+  A `changed` selection whose agent then leaves is `gone`.
 - **The server restarts or its secret rotates.** The navigator uses the observer re-register of 0090 on a `401`. The
   selection reports `stale` once the last snapshot is more than 2 waits old, until a snapshot succeeds. The first
   snapshot after a restart may lack the selected agent, and the selection then reports `gone`. The person selects again

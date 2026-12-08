@@ -27,20 +27,25 @@ screen, default `2s`, floor `500ms`.
 | `r`         | Refresh now                                                                                       |
 | `q`, ctrl+c | Quit                                                                                              |
 
-`p` is not a move key. It changes the list and never the selection. When the filter hides the selected agent, the
-selection stays, the reply keeps reporting it with the filter, and the status line names it as hidden. The next move key
-selects the first visible row for `j` and the last for `k`. A move key with no visible row changes nothing. A move key
-that lands on a row clears `gone` and `changed`, including a key that lands on the same row because it stopped at the
-first or last row, and the compared fields are then the current values of that row. A refresh never moves the selection.
-From a project filter that has no row, `p` goes to all.
+`p` is not a move key. It changes the list and never the selection. When the filter hides a live selected agent, the
+selection stays, the reply keeps reporting it with the filter, and the status line names it as hidden. A `gone`
+selection follows the ghost row rule below instead. The next move key selects the first visible row for `j` and the last
+for `k`. A move key with no visible row changes nothing. A move key that lands on a row clears `gone` and `changed`,
+including a key that lands on the same row because it stopped at the first or last row, and the compared fields are then
+the current values of that row. A refresh never moves the selection. From a project filter that has no row, `p` goes to
+all.
 
-A move key while the selection is `stale` is ignored. A `gone` row stays in the list, dimmed, with `gone` in its state
-cell and the project it last had. It keeps its sort position, where its last known fields sort in the screen order, and
-it follows the filter like any row. The next `j` selects the first visible row other than the ghost row at or after that
-position, or the last such row when none follows. The next `k` selects the last visible row other than the ghost row
-before it, or the first such row when none precedes. The ghost row then disappears. With no visible row other than the
-ghost row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to the `p` cycle. A
-`changed` selection whose agent then leaves is `gone`.
+A move key is ignored whenever the last snapshot is more than 2 waits old or none has succeeded, whatever status the
+reply reports, so a latched `gone` or `changed` stays until a fresh snapshot lets the key land. Example: the server is
+down and the selection is `gone`, so `j` does nothing until a snapshot succeeds. A `gone` row stays in the list, dimmed,
+with `gone` in its state cell and the project it last had. It keeps its sort position, where its last known fields sort
+in the screen order, and it follows the filter like any row. The next `j` selects the first visible row other than the
+ghost row at or after that position, or the last such row when none follows. The next `k` selects the last visible row
+other than the ghost row before it, or the first such row when none precedes. The ghost row then disappears. When the
+same id returns, both rows show, reverse video stays on the ghost row while the selection is `gone`, and a move key that
+lands on the live row of that id is an ordinary move that clears `gone` and sets the new baseline. With no visible row
+other than the ghost row, the selection stays `gone` and the ghost stays. A ghost's project does not add a project to
+the `p` cycle. A `changed` selection whose agent then leaves is `gone`.
 
 `navigate` with standard input or output that is not a terminal prints the usage on standard error and exits `2`.
 
@@ -107,12 +112,13 @@ one line, with no newline inside it.
 The wait is the sleep that the pacing of 0090 sets after an attempt ends: `--interval`, or twice the attempt's duration
 when the attempt took longer than the interval, whether it succeeded or failed, counting any re-register inside it. The
 wait of the last finished attempt is the one used. `r` starts an attempt like the timer's, and is refused while one
-runs. A first attempt that runs longer than 2 waits can make the selection report `stale` while it runs, because the
-snapshot is old. A unit test with an injected clock owns the boundary of exactly 2 waits. Age uses the monotonic clock
-from the moment the snapshot arrived. `snapshot_at` shows that moment to the second and is never compared. A failed
-attempt does not mark the selection stale at once. Precedence: `none`, then `gone`, then `changed`, then `stale`, then
-`selected`. A `gone` agent stays `gone` over an earlier `changed`. A caller that gets `gone` or `changed` needs a person
-to press a key.
+runs. When no snapshot has succeeded, the selection is stale outright. An attempt that outlasts 2 waits of the previous
+attempt, counted from the last snapshot, makes the selection report `stale` while it runs, and a single spike can
+flicker it. This is accepted, because the snapshot is old. A unit test with an injected clock owns the boundary of
+exactly 2 waits. Age uses the monotonic clock from the moment the snapshot arrived. `snapshot_at` shows that moment to
+the second and is never compared. A failed attempt does not mark the selection stale at once. Precedence: `none`, then
+`gone`, then `changed`, then `stale`, then `selected`. A `gone` agent stays `gone` over an earlier `changed`. A caller
+that gets `gone` or `changed` needs a person to press a key.
 
 ## Exit codes of `selection`
 
@@ -127,26 +133,28 @@ to press a key.
 
 Code `1` covers: an unsafe folder or socket, a peer that is not the current user, a reply whose `instance` differs from
 the one asked for, a reply that is not valid JSON, a timeout, no reply, and an agent id in the reply that is not 1 to 32
-lower case letters, digits, `-`, or `_`. The last gives empty standard output in both modes.
+lower case letters, digits, `-`, or `_`. The last gives empty standard output in both modes, and so does every other
+exit `1`, including with `--json`.
 
-The query command accepts only one line that ends with a newline, is valid JSON within 64 KiB, and has a known `status`.
-Anything else is exit `1`. It works inside one 2 second budget, from the start of the command, over its checks, the
-connect with a deadline, the retry delay, and the reply:
+The query command accepts only one line that ends with a newline, with no bytes after it, that is a JSON object within
+64 KiB and has a known `status`, and that holds an `id` unless the status is `none`. Anything else is exit `1`. It works
+inside one 2 second budget, from the start of the command, over its checks, the non-blocking connect with a deadline,
+the retry delay, and the reply. When the retry delay would pass the budget, it skips the retry and answers `5`:
 
 | Case                                                                          | Answer                          |
 | ----------------------------------------------------------------------------- | ------------------------------- |
 | The socket vanishes between the check and the connect                         | `5`                             |
 | The connect is refused, or fails with `EAGAIN`                                | Wait 100 ms, try once more, `5` |
-| The connect blocks past the budget                                            | `1`, timeout                    |
+| The connect does not finish within the budget                                 | `1`, timeout                    |
 | The navigator closed the connection with no bytes, as it does past 16 at once | `1`, no reply                   |
 
-A full backlog gives `ECONNREFUSED` on macOS and, on Linux, blocks or gives `EAGAIN`, so a live navigator can answer `5`
-or `1`, and a caller may try again. A raw client that sends a line over 64 bytes, or no newline, gets no reply. The
-query command never sends one.
+A full backlog gives `ECONNREFUSED` on macOS and `EAGAIN` on Linux, so a live navigator can answer `5`, and a caller may
+try again. A raw client that sends a line over 64 bytes, or no newline, gets no reply. The query command never sends
+one.
 
-Default output is the agent id and a newline, only with exit `0`. Every other exit prints a one-line reason on standard
-error. `--json` prints the reply object on every answer and uses the same exit code, so the caller reads `status` to
-learn why a `4` came.
+Default output is the agent id and a newline, only with exit `0`. Every non-zero exit prints a one-line reason on
+standard error, in both modes. `--json` prints the reply object on every answer except an exit `1`, where standard
+output is empty, and uses the same exit code, so the caller reads `status` to learn why a `4` came.
 
 ## Lifecycle checks
 
