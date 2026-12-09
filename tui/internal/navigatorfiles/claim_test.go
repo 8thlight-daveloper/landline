@@ -238,3 +238,23 @@ func TestCheckFolderCheckSocketReportAMissingPathAsNotExist(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestAFailedIdentityReadClosesTheListenerRemovesTheSocketAndFreesTheLock(t *testing.T) {
+	home, paths := homeWith(t)
+	failure := errors.New("no identity")
+	_, err := takeWith(home, paths, me(), func(string) (uint64, uint64, error) { return 0, 0, failure })
+	if !errors.Is(err, failure) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := os.Lstat(paths.Socket); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the socket path is left behind: %v", err)
+	}
+	if _, err := os.Lstat(paths.Lock); err != nil {
+		t.Errorf("the lock file is gone: %v", err)
+	}
+	claim, err := Take(home, paths, me())
+	if err != nil {
+		t.Fatalf("the next take: %v", err)
+	}
+	claim.Release()
+}

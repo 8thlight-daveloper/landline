@@ -26,7 +26,13 @@ type Claim struct {
 	once     sync.Once
 }
 
+type identityReader func(path string) (device, inode uint64, err error)
+
 func Take(home string, paths instance.Paths, uid uint32) (*Claim, error) {
+	return takeWith(home, paths, uid, identityOf)
+}
+
+func takeWith(home string, paths instance.Paths, uid uint32, identify identityReader) (*Claim, error) {
 	if err := createFolder(home, paths.Folder); err != nil {
 		return nil, err
 	}
@@ -42,7 +48,7 @@ func Take(home string, paths instance.Paths, uid uint32) (*Claim, error) {
 		lock.Close()
 		return nil, err
 	}
-	device, inode, err := identityOf(paths.Socket)
+	device, inode, err := identify(paths.Socket)
 	if err != nil {
 		listener.Close()
 		os.Remove(paths.Socket)
