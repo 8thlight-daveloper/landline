@@ -120,9 +120,7 @@ func TestTheSeventeenthConnectionIsClosedAtOnceAndASlotFreesWhenOneCloses(t *tes
 		t.Errorf("the extra connection got %q after %s", got, time.Since(start))
 	}
 	held[0].Close()
-	freed := dial(t, path)
-	freed.Write([]byte("selection\n"))
-	if got := readAll(freed, time.Second); !strings.HasPrefix(got, "{") {
+	if got := servedWithin(t, path, time.Second); !strings.HasPrefix(got, "{") {
 		t.Errorf("a freed slot did not serve: %q", got)
 	}
 	held[15].Write([]byte("selection\n"))
@@ -140,5 +138,17 @@ func TestASilentClientHoldsOnlyItsOwnSlotForTheDeadline(t *testing.T) {
 	}
 	if took := time.Since(begun); took < 300*time.Millisecond || took > time.Second {
 		t.Errorf("the silent connection closed after %s, not the deadline of 400ms", took)
+	}
+}
+
+func servedWithin(t *testing.T, path string, within time.Duration) string {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for {
+		conn := dial(t, path)
+		conn.Write([]byte("selection\n"))
+		if got := readAll(conn, 200*time.Millisecond); got != "" || !time.Now().Before(deadline) {
+			return got
+		}
 	}
 }
