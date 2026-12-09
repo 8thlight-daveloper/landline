@@ -15,7 +15,8 @@ const (
 	MaxConnections = 16
 	MaxRequestLine = 64
 	ReadDeadline   = 2 * time.Second
-	acceptBackoff  = 10 * time.Millisecond
+	firstBackoff   = 5 * time.Millisecond
+	longestBackoff = time.Second
 
 	selectionRequest = "selection"
 	unknownRequest   = "{\"error\":\"unknown request\"}\n"
@@ -35,26 +36,38 @@ func Defaults(answer func() []byte) Options {
 
 func Serve(listener net.Listener, options Options) {
 	slots := make(chan struct{}, options.MaxConnections)
+	var backoff time.Duration
 	for {
 		conn, err := listener.Accept()
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
 		if err != nil {
-			time.Sleep(acceptBackoff)
+			backoff = nextBackoff(backoff)
+			time.Sleep(backoff)
 			continue
 		}
+		backoff = 0
 		select {
 		case slots <- struct{}{}:
-			go func() {
-				defer conn.Close()
-				defer func() { <-slots }()
-				handle(conn, options)
-			}()
+			go serveConn(conn, slots, options)
 		default:
 			conn.Close()
 		}
 	}
+}
+
+func nextBackoff(previous time.Duration) time.Duration {
+	if previous == 0 {
+		return firstBackoff
+	}
+	return min(previous*2, longestBackoff)
+}
+
+func serveConn(conn net.Conn, slots chan struct{}, options Options) {
+	defer conn.Close()
+	defer func() { <-slots }()
+	handle(conn, options)
 }
 
 func handle(conn net.Conn, options Options) {

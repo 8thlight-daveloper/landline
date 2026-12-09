@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -192,5 +193,77 @@ func TestATransientAcceptErrorDoesNotStopTheServer(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Error("Serve did not return after the listener closed")
+	}
+}
+
+func TestTheBackoffStartsAtFiveMillisecondsDoublesAndStopsAtOneSecond(t *testing.T) {
+	var got []time.Duration
+	var wait time.Duration
+	for range 10 {
+		wait = nextBackoff(wait)
+		got = append(got, wait)
+	}
+	want := []time.Duration{5, 10, 20, 40, 80, 160, 320, 640, 1000, 1000}
+	for i := range want {
+		if got[i] != want[i]*time.Millisecond {
+			t.Fatalf("%v", got)
+		}
+	}
+}
+
+type brokenListener struct {
+	net.Listener
+	calls  atomic.Int32
+	closed atomic.Bool
+}
+
+func (l *brokenListener) Accept() (net.Conn, error) {
+	l.calls.Add(1)
+	if l.closed.Load() {
+		return nil, net.ErrClosed
+	}
+	return nil, syscall.EMFILE
+}
+
+func TestAPermanentAcceptErrorIsRetriedWithGrowingWaitsAndServeStillReturnsOnClose(t *testing.T) {
+	listener := &brokenListener{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Serve(listener, Defaults(func() []byte { return nil }))
+	}()
+	time.Sleep(300 * time.Millisecond)
+	if calls := listener.calls.Load(); calls < 3 || calls > 10 {
+		t.Errorf("%d accepts in 300 ms", calls)
+	}
+	listener.closed.Store(true)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Error("Serve did not return after the listener closed")
+	}
+}
+
+type closeRecorder struct {
+	net.Conn
+	slots  chan struct{}
+	inside int
+}
+
+func (c *closeRecorder) Close() error {
+	c.inside = len(c.slots)
+	return nil
+}
+
+func TestTheSlotIsFreedBeforeTheConnectionIsClosed(t *testing.T) {
+	slots := make(chan struct{}, 1)
+	slots <- struct{}{}
+	client, server := net.Pipe()
+	defer client.Close()
+	conn := &closeRecorder{Conn: server, slots: slots}
+	options := Options{PeerUID: func(net.Conn) (uint32, error) { return 0, syscall.EINVAL }}
+	serveConn(conn, slots, options)
+	if conn.inside != 0 {
+		t.Errorf("%d slots held when the connection closed", conn.inside)
 	}
 }
