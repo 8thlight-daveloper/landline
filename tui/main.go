@@ -47,6 +47,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, command.VersionLine("landline", version, commit, date))
 		return 0
 	}
+	if len(args) > 0 && (args[0] == "navigate" || args[0] == "selection") {
+		return runNavigator(args[0], args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") && args[0] != "agents" {
 		return command.Run(args, env)
 	}
