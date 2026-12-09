@@ -1,0 +1,144 @@
+//go:build !windows
+
+package navigatorserver
+
+import (
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/8thlight-daveloper/landline/tui/internal/peeruser"
+)
+
+func start(t *testing.T, change func(*Options)) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	options := Defaults(func() []byte { return []byte(`{"status":"none"}`) })
+	options.Deadline = 400 * time.Millisecond
+	if change != nil {
+		change(&options)
+	}
+	go Serve(listener, options)
+	return path
+}
+
+func dial(t *testing.T, path string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return conn
+}
+
+func readAll(conn net.Conn, within time.Duration) string {
+	conn.SetReadDeadline(time.Now().Add(within))
+	data, _ := io.ReadAll(conn)
+	return string(data)
+}
+
+func TestASelectionRequestGetsOneLineOfReplyAndAnythingElseGetsTheUnknownRequestError(t *testing.T) {
+	path := start(t, nil)
+	asked := dial(t, path)
+	asked.Write([]byte("selection\n"))
+	if got := readAll(asked, time.Second); got != "{\"status\":\"none\"}\n" {
+		t.Errorf("%q", got)
+	}
+	bogus := dial(t, path)
+	bogus.Write([]byte("bogus\n"))
+	if got := readAll(bogus, time.Second); got != unknownRequest {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestALineOfSixtyFourBytesWithItsNewlineIsServedAndOneLongerOrWithoutANewlineGetsNothing(t *testing.T) {
+	path := start(t, nil)
+	exact := dial(t, path)
+	exact.Write([]byte(strings.Repeat("x", 63) + "\n"))
+	if got := readAll(exact, time.Second); got != unknownRequest {
+		t.Errorf("64 bytes with the newline: %q", got)
+	}
+	long := dial(t, path)
+	long.Write([]byte(strings.Repeat("x", 64) + "\n"))
+	if got := readAll(long, time.Second); got != "" {
+		t.Errorf("65 bytes: %q", got)
+	}
+	silent := dial(t, path)
+	silent.Write([]byte("selection"))
+	if got := readAll(silent, time.Second); got != "" {
+		t.Errorf("no newline: %q", got)
+	}
+}
+
+func TestAPeerThatIsNotTheCurrentUserIsDroppedWithNoBytes(t *testing.T) {
+	path := start(t, func(o *Options) {
+		o.PeerUID = func(net.Conn) (uint32, error) { return peeruser.Current() + 1, nil }
+	})
+	conn := dial(t, path)
+	conn.Write([]byte("selection\n"))
+	if got := readAll(conn, time.Second); got != "" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAPeerWhoseUserIdCannotBeReadIsDropped(t *testing.T) {
+	path := start(t, func(o *Options) {
+		o.PeerUID = func(net.Conn) (uint32, error) { return 0, io.ErrUnexpectedEOF }
+	})
+	conn := dial(t, path)
+	conn.Write([]byte("selection\n"))
+	if got := readAll(conn, time.Second); got != "" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestTheSeventeenthConnectionIsClosedAtOnceAndASlotFreesWhenOneCloses(t *testing.T) {
+	path := start(t, func(o *Options) { o.Deadline = 3 * time.Second })
+	var held []net.Conn
+	for range MaxConnections {
+		held = append(held, dial(t, path))
+	}
+	extra := dial(t, path)
+	extra.Write([]byte("selection\n"))
+	start := time.Now()
+	if got := readAll(extra, time.Second); got != "" || time.Since(start) > 500*time.Millisecond {
+		t.Errorf("the extra connection got %q after %s", got, time.Since(start))
+	}
+	held[0].Close()
+	freed := dial(t, path)
+	freed.Write([]byte("selection\n"))
+	if got := readAll(freed, time.Second); !strings.HasPrefix(got, "{") {
+		t.Errorf("a freed slot did not serve: %q", got)
+	}
+	held[15].Write([]byte("selection\n"))
+	if got := readAll(held[15], time.Second); !strings.HasPrefix(got, "{") {
+		t.Errorf("the sixteenth was not served: %q", got)
+	}
+}
+
+func TestASilentClientHoldsOnlyItsOwnSlotForTheDeadline(t *testing.T) {
+	path := start(t, nil)
+	silent := dial(t, path)
+	begun := time.Now()
+	if got := readAll(silent, 2*time.Second); got != "" {
+		t.Errorf("%q", got)
+	}
+	if took := time.Since(begun); took < 300*time.Millisecond || took > time.Second {
+		t.Errorf("the silent connection closed after %s, not the deadline of 400ms", took)
+	}
+}
