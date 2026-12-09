@@ -31,6 +31,7 @@ type Row struct {
 	Model           string `json:"model,omitempty"`
 	Effort          string `json:"effort,omitempty"`
 	Host            string `json:"host"`
+	Session         string `json:"-"`
 }
 
 type View struct {
@@ -56,22 +57,10 @@ func Build(hub string, at time.Time, agents []hubclient.Agent) View {
 			LandlineVersion: clean.Text(agent.LandlineVersion), HarnessVersion: clean.Text(agent.HarnessVersion),
 			LandlineCommit: clean.Text(agent.LandlineCommit), LandlineDate: clean.Text(agent.LandlineDate),
 			Folder: clean.Text(agent.Folder), Branch: clean.Text(agent.Branch), Worktree: clean.Text(agent.Worktree),
-			Model: clean.Text(agent.Model), Effort: clean.Text(agent.Effort), Host: clean.Text(agent.Host),
+			Model: clean.Text(agent.Model), Effort: clean.Text(agent.Effort), Host: clean.Text(agent.Host), Session: clean.Text(agent.Session),
 		})
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if a.State != b.State {
-			return a.State == Connected
-		}
-		if (a.Project == "") != (b.Project == "") {
-			return a.Project != ""
-		}
-		if a.Project != b.Project {
-			return a.Project < b.Project
-		}
-		return a.ID < b.ID
-	})
+	sort.SliceStable(rows, func(i, j int) bool { return Before(rows[i], rows[j]) })
 	return View{Screen: "agents", FetchedAt: at.UTC().Format(time.RFC3339), Hub: clean.Text(hub), Agents: rows}
 }
 
@@ -90,4 +79,17 @@ func (r Row) ShortCommit() string {
 		short += dirtySuffix
 	}
 	return short
+}
+
+func Before(a, b Row) bool {
+	if a.State != b.State {
+		return a.State == Connected
+	}
+	if (a.Project == "") != (b.Project == "") {
+		return a.Project != ""
+	}
+	if a.Project != b.Project {
+		return a.Project < b.Project
+	}
+	return a.ID < b.ID
 }
