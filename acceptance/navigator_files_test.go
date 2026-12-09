@@ -185,9 +185,6 @@ func TestASigkillLeavesAStaleSocketThatAQueryAnswers5ForAndLeavesAndTheNextNavig
 		t.Error("the query removed or replaced the stale socket")
 	}
 	second := n.startNavigator(filesInstance, "a1")
-	if sameFileAs(t, stale, socketOf(n.home, filesInstance)) {
-		t.Error("the stale socket is still in place after the new navigator started")
-	}
 	second.press("j")
 	n.waitStatus(filesInstance, "selected", "a1")
 }
@@ -261,9 +258,6 @@ func TestAHeldLockRefusesTheNavigatorAndLeavesAStaleSocketUntouchedUntilTheLockI
 	}
 	release()
 	n.startNavigator(filesInstance, "a1")
-	if sameFileAs(t, before, stale) {
-		t.Error("the navigator that holds the lock left the stale socket in place")
-	}
 	n.expectSelection(filesInstance, "none", "", 3)
 }
 

@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -32,6 +33,11 @@ func readsNothingWithin(conn net.Conn, within time.Duration) (string, error) {
 	return string(data), nil
 }
 
+func isANoneReply(data string) bool {
+	var reply map[string]any
+	return strings.HasSuffix(data, "\n") && json.Unmarshal([]byte(data), &reply) == nil && reply["status"] == "none"
+}
+
 func (n *navigatorWorld) startProtocolNavigator() string {
 	n.t.Helper()
 	n.registerClaims("team", "a1")
@@ -45,7 +51,7 @@ func TestARawClientThatSendsSelectionGetsTheReplyAndBogusGetsTheUnknownRequestEr
 	path := n.startProtocolNavigator()
 	asked := dialNavigator(t, path)
 	asked.Write([]byte("selection\n"))
-	if data, err := readsNothingWithin(asked, 3*time.Second); err != nil || !strings.HasPrefix(data, `{"status":"none"`) || !strings.HasSuffix(data, "\n") {
+	if data, err := readsNothingWithin(asked, 3*time.Second); err != nil || !isANoneReply(data) {
 		t.Errorf("selection: %q %v", data, err)
 	}
 	bogus := dialNavigator(t, path)
@@ -80,7 +86,6 @@ func TestTheSeventeenthSimultaneousConnectionIsClosedAtOnceWithNoBytesAndASlotFr
 	for count := 0; count < 16; count++ {
 		held = append(held, dialNavigator(t, path))
 	}
-	time.Sleep(200 * time.Millisecond)
 	extra := dialNavigator(t, path)
 	extra.Write([]byte("selection\n"))
 	start := time.Now()
@@ -89,12 +94,16 @@ func TestTheSeventeenthSimultaneousConnectionIsClosedAtOnceWithNoBytesAndASlotFr
 		t.Errorf("the extra connection got %q after %s, err %v, and was not closed at once", data, time.Since(start), err)
 	}
 	held[0].Close()
-	eventually(t, "a freed slot to serve a connection", func() bool {
-		again := dialNavigator(t, path)
-		again.Write([]byte("selection\n"))
-		data, err := readsNothingWithin(again, 1500*time.Millisecond)
-		return err == nil && strings.HasPrefix(data, `{"status":"none"`)
-	})
+	freed := dialNavigator(t, path)
+	freed.Write([]byte("selection\n"))
+	if data, err := readsNothingWithin(freed, time.Second); err != nil || !isANoneReply(data) {
+		t.Errorf("a freed slot did not serve a connection: %q %v", data, err)
+	}
+	sixteenth := held[15]
+	sixteenth.Write([]byte("selection\n"))
+	if data, err := readsNothingWithin(sixteenth, time.Second); err != nil || !isANoneReply(data) {
+		t.Errorf("the sixteenth connection was not served: %q %v", data, err)
+	}
 	if _, err := os.Lstat(path); err != nil {
 		t.Error(err)
 	}

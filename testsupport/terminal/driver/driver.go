@@ -91,7 +91,7 @@ func (t *Terminal) Raw() string {
 	return t.output.String()
 }
 
-var escapeSequence = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)|\x1b[()][A-Za-z0-9]")
+var escapeSequence = regexp.MustCompile("\x1b\\[[0-9;?<=>]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)|\x1b[()][A-Za-z0-9]|\x1b[=>]")
 
 func StripEscapes(text string) string { return escapeSequence.ReplaceAllString(text, "") }
 
@@ -124,6 +124,7 @@ func (t *Terminal) WaitForMatch(pattern *regexp.Regexp, within time.Duration) er
 }
 
 func (t *Terminal) Close() {
+	t.slave.Close()
 	t.master.Close()
 	select {
 	case <-t.read:

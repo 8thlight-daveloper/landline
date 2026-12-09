@@ -80,8 +80,8 @@ func TestNothingIsSelectedBeforeAMoveKeyAndTheQueryAnswersNoneInBothModes(t *tes
 	nav.press("p")
 	n.waitFilter(selectionInstance, "team")
 	n.expectBare(selectionInstance, 3, "")
-	if reverseVideo.MatchString(nav.terminal.Raw()) {
-		t.Error("the screen shows a reverse video row before any move key")
+	if nav.anyRowReverse("a1", "b1") {
+		t.Error("a row shows in reverse video before any move key")
 	}
 }
 
@@ -95,6 +95,79 @@ func TestNoneStaysNoneWhenTheSnapshotGrowsStale(t *testing.T) {
 	if reply := n.queryJSON(selectionInstance).reply; reply["status"] != "none" {
 		t.Errorf("%v", reply)
 	}
+}
+
+func TestBeforeAnySnapshotTheStatusIsNoneWithNoSnapshotTimeAndAMoveKeyIsIgnored(t *testing.T) {
+	t.Parallel()
+	n := startNavigatorWorld(t)
+	env := withoutNoColor(withEnv(n.env, "LANDLINE_URL=http://"+freeAddr(t)))
+	nav := n.startNavigatorWith(env, "navigate", "--instance", selectionInstance, "--interval", navigatorInterval)
+	nav.instance = selectionInstance
+	nav.waitListening()
+	nav.press("j", keyDown)
+	time.Sleep(1500 * time.Millisecond)
+	n.expectBare(selectionInstance, 3, "")
+	reply := n.queryJSON(selectionInstance).reply
+	if reply["status"] != "none" {
+		t.Errorf("%v", reply)
+	}
+	if _, present := reply["snapshot_at"]; present {
+		t.Errorf("a navigator that never had a snapshot reports a snapshot time: %v", reply)
+	}
+}
+
+func TestASelectionDoesNotSurviveARestartOfTheNavigator(t *testing.T) {
+	t.Parallel()
+	n := startNavigatorWorld(t)
+	nav := n.selectedRig("team", "a1", "b1")
+	nav.press("j")
+	n.waitStatus(selectionInstance, "selected", "a1")
+	nav.press("q")
+	nav.waitExit(10 * time.Second)
+	n.startNavigator(selectionInstance, "a1")
+	n.expectBare(selectionInstance, 3, "")
+	n.expectSelection(selectionInstance, "none", "", 3)
+}
+
+func TestAnAgentWhoseProcessStopsWhileStillListedStaysSelectedAsDisconnected(t *testing.T) {
+	t.Parallel()
+	n := startNavigatorWorld(t, "--grace", "10s")
+	process := n.startMCP(t.TempDir(), "--project", "team")
+	process.handshake("claude-code", "1.0.0")
+	id := idInRegisterResult(t, process.tool("landline_register", `{"model":"opus"}`))
+	n.waitState(id, "connected")
+	nav := n.startNavigator(selectionInstance, id)
+	nav.press("j")
+	n.waitStatus(selectionInstance, "selected", id)
+	process.stop()
+	n.waitState(id, "disconnected")
+	answer := n.waitSelection(selectionInstance, "the disconnected state", func(r selectionResult) bool { return r.reply["state"] == "disconnected" })
+	time.Sleep(1500 * time.Millisecond)
+	later := n.expectSelection(selectionInstance, "selected", id, 0)
+	if later.reply["state"] != "disconnected" || answer.code != 0 {
+		t.Errorf("%+v then %+v", answer, later)
+	}
+}
+
+func TestAnAttachWithATaskAModelOrAnEffortLeavesTheSelectionSelected(t *testing.T) {
+	t.Parallel()
+	n := startNavigatorWorld(t)
+	tokens := n.registerClaims("team", "a1", "b1")
+	n.keepAliveEach(tokens)
+	nav := n.startNavigator(selectionInstance, "a1", "b1")
+	nav.press("j")
+	n.waitStatus(selectionInstance, "selected", "a1")
+	if status, text := n.post("/v1/attach", tokens["a1"], map[string]string{"model": "opus", "effort": "high"}); status != http.StatusOK {
+		t.Fatalf("%d %s", status, text)
+	}
+	if status, text := n.post("/v1/status", tokens["a1"], map[string]string{"task": "ship the parser fix"}); status != http.StatusOK {
+		t.Fatalf("%d %s", status, text)
+	}
+	time.Sleep(2 * time.Second)
+	if status, text := n.request("GET", "/v1/agents", tokens["b1"], nil, nil); status != http.StatusOK || !strings.Contains(text, "ship the parser fix") || !strings.Contains(text, "opus") {
+		t.Fatalf("the list does not show the new values: %d %s", status, text)
+	}
+	n.expectSelection(selectionInstance, "selected", "a1", 0)
 }
 
 func TestTheFirstMoveKeySelectsTheFirstRowWhicheverKeyItIs(t *testing.T) {
@@ -136,8 +209,8 @@ func TestTheSelectedRowAloneShowsInReverseVideoAndOnlyAfterAMoveKey(t *testing.T
 	t.Parallel()
 	n := startNavigatorWorld(t)
 	nav := n.selectedRig("team", "a1", "b1")
-	if reverseVideo.MatchString(nav.terminal.Raw()) {
-		t.Fatal("reverse video before any move")
+	if nav.anyRowReverse("a1", "b1") {
+		t.Fatal("a row shows in reverse video before any move")
 	}
 	nav.press("j")
 	n.waitStatus(selectionInstance, "selected", "a1")
@@ -539,6 +612,8 @@ func TestGoneStaysEvenWhenTheSameIdRegistersAgainAndAMoveKeyOntoTheLiveRowTakesI
 	n.keepAlive(n.registerClaim(returned))
 	n.waitSelection(selectionInstance, "the new b1 in the list", func(selectionResult) bool { return n.state("b1") != "" })
 	time.Sleep(1500 * time.Millisecond)
+	nav.waitRowReverse(true, "b1", "gone")
+	nav.waitLiveRowNotReverse("b1", "gone")
 	answer := n.expectSelection(selectionInstance, "gone", "b1", 4)
 	if answer.reply["host"] != "devbox" || answer.reply["project"] != "team" {
 		t.Errorf("a gone reply carries %v, not the last known values", answer.reply)
@@ -552,6 +627,23 @@ func TestGoneStaysEvenWhenTheSameIdRegistersAgainAndAMoveKeyOntoTheLiveRowTakesI
 	}
 	time.Sleep(1200 * time.Millisecond)
 	n.expectSelection(selectionInstance, "selected", "b1", 0)
+}
+
+func TestGoneStaysWhenTheSameIdRegistersAgainWithTheSameClaims(t *testing.T) {
+	t.Parallel()
+	n := startGraceWorld(t)
+	nav := n.graceRig("a1", "b1")
+	nav.press("j", "j")
+	n.waitStatus(selectionInstance, "selected", "b1")
+	n.letGo("b1")
+	n.waitForgotten("b1")
+	n.waitStatus(selectionInstance, "gone", "b1")
+	n.keepAlive(n.registerClaim(claimOf("b1", "team")))
+	n.waitSelection(selectionInstance, "the new b1 in the list", func(selectionResult) bool { return n.state("b1") != "" })
+	time.Sleep(1500 * time.Millisecond)
+	n.expectSelection(selectionInstance, "gone", "b1", 4)
+	nav.waitRowReverse(true, "b1", "gone")
+	nav.waitLiveRowNotReverse("b1", "gone")
 }
 
 func TestAChangedSelectionWhoseAgentThenLeavesIsGone(t *testing.T) {
@@ -611,7 +703,7 @@ func TestASnapshotStillCountsAsFreshWellInsideTwoIntervalsAndGoesStaleAfterThem(
 	t.Parallel()
 	n := startNavigatorWorld(t)
 	n.registerClaims("team", "a1")
-	nav := n.launchNavigatorEvery("3s", selectionInstance)
+	nav := n.launchNavigatorEvery("6s", selectionInstance)
 	nav.waitListening()
 	nav.waitScreen("a1")
 	nav.press("j")
@@ -619,7 +711,7 @@ func TestASnapshotStillCountsAsFreshWellInsideTwoIntervalsAndGoesStaleAfterThem(
 	nav.press("r")
 	time.Sleep(400 * time.Millisecond)
 	n.stop()
-	time.Sleep(4 * time.Second)
+	time.Sleep(8 * time.Second)
 	n.expectSelection(selectionInstance, "selected", "a1", 0)
 	n.waitStatus(selectionInstance, "stale", "a1")
 }

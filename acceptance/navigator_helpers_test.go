@@ -382,6 +382,34 @@ func (nav *navigator) rowLine(id string, also ...string) (string, bool) {
 	return "", false
 }
 
+func (nav *navigator) rowLineWithout(id, word string) (string, bool) {
+	lines := strings.Split(nav.terminal.Raw(), "\n")
+	for index := len(lines) - 1; index >= 0; index-- {
+		text := driver.StripEscapes(lines[index])
+		if strings.Contains(text, id) && !strings.Contains(text, word) {
+			return lines[index], true
+		}
+	}
+	return "", false
+}
+
+func (nav *navigator) waitLiveRowNotReverse(id, ghostWord string) {
+	nav.t.Helper()
+	eventually(nav.t, "the live row of "+id+" to show without "+ghostWord+" and without reverse video", func() bool {
+		line, found := nav.rowLineWithout(id, ghostWord)
+		return found && !reverseVideo.MatchString(line)
+	})
+}
+
+func (nav *navigator) anyRowReverse(ids ...string) bool {
+	for _, id := range ids {
+		if line, found := nav.rowLine(id); found && reverseVideo.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
 func (nav *navigator) waitRowReverse(want bool, id string, also ...string) {
 	nav.t.Helper()
 	eventually(nav.t, "the row of "+id+" to be reverse video "+map[bool]string{true: "on", false: "off"}[want], func() bool {
@@ -618,4 +646,42 @@ func captureBin(bin string, env []string, args ...string) (binResult, error) {
 		result.code, err = exit.ExitCode(), nil
 	}
 	return result, err
+}
+
+func (n *navigatorWorld) runWithOneTerminal(instance string, terminalIn bool) (int, string) {
+	n.t.Helper()
+	terminal, err := driver.Open(40, 140)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	n.t.Cleanup(terminal.Close)
+	cmd := exec.Command(n.bin, "navigate", "--instance", instance)
+	cmd.Env = withoutNoColor(n.env)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if terminalIn {
+		cmd.Stdin = terminal.Slave()
+		cmd.Stdout = &bytes.Buffer{}
+	} else {
+		cmd.Stdin = strings.NewReader("")
+		cmd.Stdout = terminal.Slave()
+	}
+	if err := cmd.Start(); err != nil {
+		n.t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), stderr.String()
+		}
+		return 0, stderr.String()
+	case <-time.After(10 * time.Second):
+		cmd.Process.Kill()
+		<-done
+		n.t.Fatalf("navigate with one standard stream a terminal ran on instead of exiting 2. stderr: %s", stderr.String())
+		return 0, ""
+	}
 }

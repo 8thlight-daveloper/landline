@@ -202,6 +202,48 @@ func TestNavigateWithStandardInputAndOutputThatAreNotTerminalsPrintsTheUsageOnSt
 	nothingCreatedUnder(t, w.home)
 }
 
+func TestNavigateWithOnlyOneOfStandardInputAndOutputATerminalPrintsTheUsageAndExitsTwo(t *testing.T) {
+	t.Parallel()
+	w := startNavigatorWorld(t)
+	for name, terminalIn := range map[string]bool{"only input a terminal": true, "only output a terminal": false} {
+		code, stderr := w.runWithOneTerminal("rex-1", terminalIn)
+		if code != 2 || !showsNavigatorUsage(stderr) {
+			t.Errorf("%s: exit %d: %s", name, code, stderr)
+		}
+	}
+	nothingCreatedUnder(t, w.home)
+}
+
+func TestNavigateTakesTheInstanceFromTheVariableWhenTheFlagIsAbsentOrEmptyAndTheValidFlagWins(t *testing.T) {
+	t.Parallel()
+	w := startNavigatorWorld(t)
+	env := withoutNoColor(withEnv(w.env, "LANDLINE_NAVIGATOR=from-env"))
+	cases := []struct {
+		name     string
+		args     []string
+		instance string
+		other    string
+	}{
+		{"variable only", []string{"navigate"}, "from-env", "from-flag"},
+		{"empty flag falls back", []string{"navigate", "--instance", ""}, "from-env", "from-flag"},
+		{"flag wins", []string{"navigate", "--instance", "from-flag"}, "from-flag", "from-env"},
+	}
+	for _, c := range cases {
+		nav := w.startNavigatorWith(env, append(c.args, "--interval", navigatorInterval)...)
+		nav.instance = c.instance
+		nav.waitListening()
+		if _, err := os.Lstat(socketOf(w.home, c.other)); err == nil {
+			t.Errorf("%s: the socket of %s exists", c.name, c.other)
+		}
+		nav.press("q")
+		nav.waitExit(10 * time.Second)
+	}
+	nav := w.startNavigatorWith(env, "navigate", "--instance", "bad\tvalue")
+	if code := nav.waitExit(10 * time.Second); code != 2 || !showsNavigatorUsage(nav.terminal.Text()) {
+		t.Errorf("an invalid flag with a valid variable: exit %d: %s", code, nav.terminal.Text())
+	}
+}
+
 func TestNavigateWithAnInvalidOrMissingInstanceExitsTwoWithTheUsageAndCreatesNothing(t *testing.T) {
 	t.Parallel()
 	w := startNavigatorWorld(t)
