@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/8thlight-daveloper/landline/tui/internal/hubclient"
 	"github.com/8thlight-daveloper/landline/tui/internal/instance"
 	"github.com/8thlight-daveloper/landline/tui/internal/navigatorfiles"
 	"github.com/8thlight-daveloper/landline/tui/internal/navigatorserver"
@@ -72,15 +73,11 @@ func navigate(opts navigatorOptions, home string, paths instance.Paths, stdout, 
 		signal.Stop(quits)
 		close(quits)
 	}()
-	claim, err := navigatorfiles.Take(home, paths, peeruser.Current())
-	if err != nil {
-		return fail(stderr, "landline: "+err.Error(), 1)
-	}
-	defer claim.Release()
-	client, code := connect(stderr)
-	if client == nil {
+	claim, client, code := claimThenConnect(home, paths, func() (*hubclient.Client, int) { return connect(stderr) }, stderr)
+	if claim == nil {
 		return code
 	}
+	defer claim.Release()
 	store := selection.NewStore(selection.NewTracker(opts.project))
 	answer := func() []byte {
 		raw, _ := json.Marshal(store.Tracker().Reply(opts.instance, serverName(client.Address()), time.Now()))
@@ -97,6 +94,19 @@ func navigate(opts navigatorOptions, home string, paths instance.Paths, stdout, 
 		return fail(stderr, "landline: "+err.Error(), 1)
 	}
 	return 0
+}
+
+func claimThenConnect(home string, paths instance.Paths, connectTo func() (*hubclient.Client, int), stderr io.Writer) (*navigatorfiles.Claim, *hubclient.Client, int) {
+	claim, err := navigatorfiles.Take(home, paths, peeruser.Current())
+	if err != nil {
+		return nil, nil, fail(stderr, "landline: "+err.Error(), 1)
+	}
+	client, code := connectTo()
+	if client == nil {
+		claim.Release()
+		return nil, nil, code
+	}
+	return claim, client, 0
 }
 
 func serverName(address string) string {
