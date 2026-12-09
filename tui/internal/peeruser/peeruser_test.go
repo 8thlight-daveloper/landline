@@ -4,12 +4,18 @@ package peeruser
 
 import (
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestReadReturnsTheUserIdOfTheOtherEndOfAUnixSocket(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.sock")
+	dir, err := os.MkdirTemp("/tmp", "pu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "p.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
