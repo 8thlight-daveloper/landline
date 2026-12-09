@@ -88,18 +88,16 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:50424539d3f7808629558a4e21e3086c1214ffa66350fe3ac21f79180b5ec7d1
+  hash: sha256:5aa98ce697c2fd7be287a3445be82139c5d57d8311a7e4311fd8229de7cc7a33
   approver:
     kind: agent
     harness: claude-code
-    session: a0597b245e286a972
+    session: 331d
   author:
     kind: agent
     harness: claude-code
-    session: aafdde33fc9abafde
-  date: 2026-11-30
-  note: ADR 0300 rename, authorized by the person at assignment, reviewed by a fresh
-    session.
+    session: 52f3
+  date: 2026-12-09
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:5e328fb9f4dac6d5e1ed5cd002a018b1240949057072c29f5903f0aa3f9989ce
