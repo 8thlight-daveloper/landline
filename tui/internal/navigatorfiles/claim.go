@@ -42,13 +42,14 @@ func Take(home string, paths instance.Paths, uid uint32) (*Claim, error) {
 		lock.Close()
 		return nil, err
 	}
-	claim := &Claim{listener: listener, lock: lock, socket: paths.Socket}
-	claim.device, claim.inode, err = identityOf(paths.Socket)
+	device, inode, err := identityOf(paths.Socket)
 	if err != nil {
-		claim.Release()
+		listener.Close()
+		os.Remove(paths.Socket)
+		lock.Close()
 		return nil, err
 	}
-	return claim, nil
+	return &Claim{listener: listener, lock: lock, socket: paths.Socket, device: device, inode: inode}, nil
 }
 
 func (c *Claim) Listener() *net.UnixListener { return c.listener }

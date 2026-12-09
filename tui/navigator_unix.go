@@ -66,15 +66,21 @@ func navigate(opts navigatorOptions, home string, paths instance.Paths, stdout, 
 	if err := instance.CheckSocketLength(paths.Socket, instance.SocketLimit(runtime.GOOS)); err != nil {
 		return fail(stderr, "landline: "+err.Error(), 1)
 	}
-	client, code := connect(stderr)
-	if client == nil {
-		return code
-	}
+	quits := make(chan os.Signal, 1)
+	signal.Notify(quits, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
+	defer func() {
+		signal.Stop(quits)
+		close(quits)
+	}()
 	claim, err := navigatorfiles.Take(home, paths, peeruser.Current())
 	if err != nil {
 		return fail(stderr, "landline: "+err.Error(), 1)
 	}
 	defer claim.Release()
+	client, code := connect(stderr)
+	if client == nil {
+		return code
+	}
 	store := selection.NewStore(selection.NewTracker(opts.project))
 	answer := func() []byte {
 		raw, _ := json.Marshal(store.Tracker().Reply(opts.instance, serverName(client.Address()), time.Now()))
@@ -82,11 +88,8 @@ func navigate(opts navigatorOptions, home string, paths instance.Paths, stdout, 
 	}
 	go navigatorserver.Serve(claim.Listener(), navigatorserver.Defaults(answer))
 	program := tea.NewProgram(screen.NewNavigator(client.Address(), opts.interval, client.Agents, time.Now, store), tea.WithAltScreen(), tea.WithoutSignalHandler())
-	quits := make(chan os.Signal, 1)
-	signal.Notify(quits, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(quits)
 	go func() {
-		if _, ok := <-quits; ok {
+		for range quits {
 			program.Quit()
 		}
 	}()
