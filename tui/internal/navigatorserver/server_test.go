@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -150,5 +151,46 @@ func servedWithin(t *testing.T, path string, within time.Duration) string {
 		if got := readAll(conn, 200*time.Millisecond); got != "" || !time.Now().Before(deadline) {
 			return got
 		}
+	}
+}
+
+type flakyListener struct {
+	net.Listener
+	failures int
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if l.failures > 0 {
+		l.failures--
+		return nil, syscall.EMFILE
+	}
+	return l.Listener.Accept()
+}
+
+func TestATransientAcceptErrorDoesNotStopTheServer(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "ns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Serve(&flakyListener{Listener: listener, failures: 2}, Defaults(func() []byte { return []byte(`{"status":"none"}`) }))
+	}()
+	if got := servedWithin(t, path, time.Second); got != "{\"status\":\"none\"}\n" {
+		t.Errorf("%q", got)
+	}
+	listener.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Error("Serve did not return after the listener closed")
 	}
 }

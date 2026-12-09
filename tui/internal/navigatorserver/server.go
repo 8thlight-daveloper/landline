@@ -4,6 +4,7 @@ package navigatorserver
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"time"
 
@@ -14,6 +15,7 @@ const (
 	MaxConnections = 16
 	MaxRequestLine = 64
 	ReadDeadline   = 2 * time.Second
+	acceptBackoff  = 10 * time.Millisecond
 
 	selectionRequest = "selection"
 	unknownRequest   = "{\"error\":\"unknown request\"}\n"
@@ -35,12 +37,17 @@ func Serve(listener net.Listener, options Options) {
 	slots := make(chan struct{}, options.MaxConnections)
 	for {
 		conn, err := listener.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
+		}
+		if err != nil {
+			time.Sleep(acceptBackoff)
+			continue
 		}
 		select {
 		case slots <- struct{}{}:
 			go func() {
+				defer conn.Close()
 				defer func() { <-slots }()
 				handle(conn, options)
 			}()
@@ -51,7 +58,6 @@ func Serve(listener net.Listener, options Options) {
 }
 
 func handle(conn net.Conn, options Options) {
-	defer conn.Close()
 	if uid, err := options.PeerUID(conn); err != nil || uid != options.UID {
 		return
 	}
