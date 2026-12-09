@@ -9,6 +9,7 @@ import (
 	"github.com/8thlight-daveloper/landline/tui/internal/clean"
 	"github.com/8thlight-daveloper/landline/tui/internal/hubclient"
 	"github.com/8thlight-daveloper/landline/tui/internal/pacing"
+	"github.com/8thlight-daveloper/landline/tui/internal/selection"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -44,10 +45,17 @@ type Model struct {
 	nextWait   time.Duration
 	width      int
 	height     int
+	store      *selection.Store
 }
 
 func New(hub string, interval time.Duration, fetch Fetch, now func() time.Time) Model {
 	return Model{hub: hub, interval: interval, fetch: fetch, now: now, fetching: true, nextWait: interval, width: defaultWidth}
+}
+
+func NewNavigator(hub string, interval time.Duration, fetch Fetch, now func() time.Time, store *selection.Store) Model {
+	model := New(hub, interval, fetch, now)
+	model.store = store
+	return model
 }
 
 func (m Model) Init() tea.Cmd { return m.fetchCmd() }
@@ -70,6 +78,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		case "j", "down", "k", "up", "p":
+			m.navigate(msg.String())
 		case "r":
 			if m.fetching {
 				m.notice = noticeAlreadyRefreshing
@@ -92,6 +102,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshed = msg.at
 		}
 		m.nextWait = pacing.NextWait(m.interval, msg.took)
+		m.record(msg)
 		generation := m.generation
 		return m, tea.Tick(m.nextWait, func(time.Time) tea.Msg { return tickMsg{generation} })
 	case tickMsg:
@@ -101,6 +112,32 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+func (m Model) navigate(key string) {
+	if m.store == nil {
+		return
+	}
+	switch key {
+	case "j", "down":
+		m.store.Update(func(t selection.Tracker) selection.Tracker { return t.Moved(selection.Next, m.now()) })
+	case "k", "up":
+		m.store.Update(func(t selection.Tracker) selection.Tracker { return t.Moved(selection.Previous, m.now()) })
+	case "p":
+		m.store.Update(selection.Tracker.NextFilter)
+	}
+}
+
+func (m Model) record(msg snapshotMsg) {
+	if m.store == nil {
+		return
+	}
+	m.store.Update(func(t selection.Tracker) selection.Tracker {
+		if msg.err == nil {
+			t = t.WithSnapshot(m.view.Agents, msg.at)
+		}
+		return t.WithWait(m.nextWait)
+	})
 }
 
 func (m Model) View() string {
@@ -121,6 +158,9 @@ func (m Model) View() string {
 func (m Model) footerOptions(width int) [][]string {
 	status := m.status(width)
 	keys := "q quit  r refresh"
+	if m.store != nil {
+		keys = "q quit  r refresh  j/k move  p project"
+	}
 	options := [][]string{{"", status, keys}, {status, keys}, {status}}
 	if m.view != nil && len(m.view.Agents) > 0 {
 		options = append([][]string{{"", legend(), status, keys}}, options...)
@@ -137,7 +177,34 @@ func (m Model) body(width int) []string {
 	case len(m.view.Agents) == 0:
 		return []string{"No agents are registered with this server."}
 	}
+	if m.store != nil {
+		return m.navigatorBody(width)
+	}
 	return table(m.view.Agents, width, m.err != nil)
+}
+
+func (m Model) navigatorBody(width int) []string {
+	tracker := m.store.Tracker()
+	entries := tracker.Display()
+	if len(entries) == 0 {
+		return []string{"No agent has this project."}
+	}
+	return marked(entries, width, m.err != nil)
+}
+
+func (m Model) navigatorNotes() []string {
+	if m.store == nil {
+		return nil
+	}
+	tracker := m.store.Tracker()
+	var notes []string
+	if project, on := tracker.Filter(); on {
+		notes = append(notes, "project "+clean.Text(project))
+	}
+	if id, hidden := tracker.HiddenSelection(); hidden {
+		notes = append(notes, "selected "+clean.Text(id)+" is hidden by the project")
+	}
+	return notes
 }
 
 func fitHeight(body []string, options [][]string, height int) ([]string, []string) {
@@ -176,6 +243,10 @@ func (m Model) status(width int) string {
 		text := "error: " + clean.Text(m.err.Error())
 		lead = append(lead, errorStyle.Render(text))
 		plainLead = append(plainLead, text)
+	}
+	for _, note := range m.navigatorNotes() {
+		lead = append(lead, note)
+		plainLead = append(plainLead, note)
 	}
 	switch {
 	case m.notice != "":

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/8thlight-daveloper/landline/tui/internal/agentsview"
+	"github.com/8thlight-daveloper/landline/tui/internal/selection"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -137,11 +138,11 @@ func fit(text string, width int, fromLeft bool) string {
 	return text + strings.Repeat(" ", width-ansi.StringWidth(text))
 }
 
-func line(cells []string, columns []column, widths []int, styles []lipgloss.Style, width int) string {
+func line(cells []string, columns []column, widths []int, styles []lipgloss.Style, gap lipgloss.Style, width int) string {
 	var out strings.Builder
 	for i, cell := range cells {
 		if i > 0 {
-			out.WriteString(strings.Repeat(" ", gapAfter(i-1)))
+			out.WriteString(gap.Render(strings.Repeat(" ", gapAfter(i-1))))
 		}
 		out.WriteString(styles[i].Render(fit(cell, widths[i], columns[i].fromLeft)))
 	}
@@ -156,6 +157,22 @@ func gapAfter(position int) int {
 }
 
 func table(rows []agentsview.Row, width int, stale bool) []string {
+	entries := make([]selection.Entry, len(rows))
+	for i, row := range rows {
+		entries[i] = selection.Entry{Row: row}
+	}
+	return marked(entries, width, stale)
+}
+
+func marked(entries []selection.Entry, width int, stale bool) []string {
+	rows := make([]agentsview.Row, len(entries))
+	for i, entry := range entries {
+		rows[i] = entry.Row
+		if entry.Ghost {
+			rows[i].ID += " " + selection.GoneMarker
+			rows[i].State = agentsview.Disconnected
+		}
+	}
 	columns, widths := visibleColumns(rows, width)
 	plain := lipgloss.NewStyle()
 	headers := make([]string, len(columns))
@@ -164,8 +181,8 @@ func table(rows []agentsview.Row, width int, stale bool) []string {
 		headers[i] = c.title
 		headerStyles[i] = headerStyle
 	}
-	lines := []string{markStale(line(headers, columns, widths, headerStyles, width), width, stale)}
-	for _, row := range rows {
+	lines := []string{markStale(line(headers, columns, widths, headerStyles, plain, width), width, stale)}
+	for position, row := range rows {
 		cells := make([]string, len(columns))
 		styles := make([]lipgloss.Style, len(columns))
 		for i, c := range columns {
@@ -178,7 +195,14 @@ func table(rows []agentsview.Row, width int, stale bool) []string {
 				styles[shapeIndex] = connectedStyle
 			}
 		}
-		lines = append(lines, line(cells, columns, widths, styles, width))
+		gap := plain
+		if entries[position].Selected {
+			gap = plain.Reverse(true)
+			for i := range styles {
+				styles[i] = styles[i].Reverse(true)
+			}
+		}
+		lines = append(lines, line(cells, columns, widths, styles, gap, width))
 	}
 	return lines
 }
