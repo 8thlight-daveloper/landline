@@ -146,7 +146,7 @@ func (m Model) View() string {
 	options := m.footerOptions(width)
 	footer := options[0]
 	if m.height > 0 {
-		body, footer = fitHeight(body, options, m.height)
+		body, footer = fitHeight(body, options, m.height, m.selectedLine())
 	}
 	lines := append(body, footer...)
 	for i, l := range lines {
@@ -209,7 +209,19 @@ func (m Model) navigatorNotes() []string {
 	return notes
 }
 
-func fitHeight(body []string, options [][]string, height int) ([]string, []string) {
+func (m Model) selectedLine() int {
+	if m.store == nil || m.view == nil {
+		return -1
+	}
+	for i, entry := range m.store.Tracker().Display() {
+		if entry.Selected {
+			return i + 1
+		}
+	}
+	return -1
+}
+
+func fitHeight(body []string, options [][]string, height, anchor int) ([]string, []string) {
 	var room int
 	var footer []string
 	for _, option := range options {
@@ -230,7 +242,12 @@ func fitHeight(body []string, options [][]string, height int) ([]string, []strin
 	}
 	shown := room - 2
 	hidden := len(body) - 1 - shown
-	return append(append([]string{}, body[:1+shown]...), fmt.Sprintf("+%d more", hidden)), footer
+	first := 1
+	if anchor >= 1+shown {
+		first = min(anchor-shown+1, len(body)-shown)
+	}
+	window := append([]string{body[0]}, body[first:first+shown]...)
+	return append(window, fmt.Sprintf("+%d more", hidden)), footer
 }
 
 func (m Model) status(width int) string {

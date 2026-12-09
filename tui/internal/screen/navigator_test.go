@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -178,5 +179,93 @@ func TestTheGoneMarkerSurvivesNarrowWidths(t *testing.T) {
 		if view := model.View(); !strings.Contains(view, "gone") {
 			t.Errorf("width %d: %q", width, view)
 		}
+	}
+}
+
+func manyAgents(count int) []hubclient.Agent {
+	agents := make([]hubclient.Agent, count)
+	for i := range agents {
+		id := fmt.Sprintf("r%02d", i)
+		agents[i] = hubclient.Agent{ID: id, Project: "x", Host: "devbox", Harness: "claude-code", Session: "s-" + id}
+	}
+	return agents
+}
+
+func tallNavigator(height int) Model {
+	model, _ := navigatorModel("")
+	model, _ = send(model, tea.WindowSizeMsg{Width: 120, Height: height})
+	next, _ := send(model, snapshotMsg{agents: manyAgents(30), at: clock, took: 10 * time.Millisecond})
+	return next
+}
+
+func TestTheSelectedRowStaysOnScreenWhenTheListIsTallerThanTheScreen(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	model := tallNavigator(10)
+	for step := 1; step <= 25; step++ {
+		model, _ = send(model, key("j"))
+		view := model.View()
+		if lines := strings.Split(view, "\n"); len(lines) > 10 {
+			t.Fatalf("step %d: %d lines", step, len(lines))
+		}
+		got := reverseLines(view)
+		if len(got) != 1 || !strings.Contains(got[0], fmt.Sprintf("r%02d", step-1)) {
+			t.Fatalf("step %d: %q", step, got)
+		}
+	}
+}
+
+func TestTheGhostRowStaysOnScreenWhenTheListIsTallerThanTheScreen(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	model := tallNavigator(10)
+	for range 25 {
+		model, _ = send(model, key("j"))
+	}
+	agents := manyAgents(30)
+	model, _ = send(model, snapshotMsg{agents: append(agents[:24:24], agents[25:]...), at: clock, took: 10 * time.Millisecond})
+	got := reverseLines(model.View())
+	if len(got) != 1 || !strings.Contains(got[0], "r24") || !strings.Contains(got[0], "gone") {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAGhostHiddenByTheProjectIsNotShownAndTheProjectNoteStays(t *testing.T) {
+	model, _ := navigatorModel("")
+	model = snapshot(model, map[string]string{"a1": "x", "b1": "y"})
+	model, _ = send(model, key("j"))
+	model = snapshot(model, map[string]string{"b1": "y"})
+	model, _ = send(model, key("p"))
+	view := model.View()
+	if strings.Contains(view, "a1") || !strings.Contains(view, "project y") || !strings.Contains(view, "b1") {
+		t.Errorf("%q", view)
+	}
+}
+
+func TestAGhostThatMatchesTheProjectShowsWithItsNoteAtNarrowWidths(t *testing.T) {
+	for _, width := range []int{80, 40, 30} {
+		model, _ := navigatorModel("")
+		model, _ = send(model, tea.WindowSizeMsg{Width: width, Height: 20})
+		model = snapshot(model, map[string]string{"a1": "x", "b1": "y"})
+		model, _ = send(model, key("j"))
+		model, _ = send(model, key("p"))
+		model = snapshot(model, map[string]string{})
+		view := model.View()
+		if !strings.Contains(view, "a1 gone") || !strings.Contains(view, "project x") {
+			t.Errorf("width %d: %q", width, view)
+		}
+	}
+}
+
+func TestAGhostHiddenByTheProjectWithAnEmptySnapshotShowsTheEmptyNotice(t *testing.T) {
+	model, _ := navigatorModel("")
+	model = snapshot(model, map[string]string{"a1": "x", "b1": "y"})
+	model, _ = send(model, key("j"))
+	model, _ = send(model, key("p"))
+	model, _ = send(model, key("p"))
+	model = snapshot(model, map[string]string{})
+	view := model.View()
+	if !strings.Contains(view, "No agents are registered") || strings.Contains(view, "a1") {
+		t.Errorf("%q", view)
 	}
 }
