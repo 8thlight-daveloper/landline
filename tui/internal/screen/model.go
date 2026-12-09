@@ -174,11 +174,10 @@ func (m Model) body(width int) []string {
 		return []string{"Loading the agent list..."}
 	case m.view == nil:
 		return []string{"No agent list yet."}
+	case m.store != nil:
+		return m.navigatorBody(width)
 	case len(m.view.Agents) == 0:
 		return []string{"No agents are registered with this server."}
-	}
-	if m.store != nil {
-		return m.navigatorBody(width)
 	}
 	return table(m.view.Agents, width, m.err != nil)
 }
@@ -186,6 +185,9 @@ func (m Model) body(width int) []string {
 func (m Model) navigatorBody(width int) []string {
 	tracker := m.store.Tracker()
 	entries := tracker.Display()
+	if len(entries) == 0 && len(m.view.Agents) == 0 {
+		return []string{"No agents are registered with this server."}
+	}
 	if len(entries) == 0 {
 		return []string{"No agent has this project."}
 	}

@@ -142,3 +142,41 @@ var errBoom = errorString("boom")
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
+
+func TestTheGhostRowStaysWhenTheSnapshotHasNoRowsAtAll(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	model, _ := navigatorModel("")
+	model = snapshot(model, map[string]string{"a1": "x"})
+	model, _ = send(model, key("j"))
+	model = snapshot(model, map[string]string{})
+	view := model.View()
+	if strings.Contains(view, "No agents are registered") {
+		t.Errorf("the ghost row is replaced by the empty notice: %q", view)
+	}
+	got := reverseLines(view)
+	if len(got) != 1 || !strings.Contains(got[0], "a1") || !strings.Contains(got[0], "gone") {
+		t.Errorf("the ghost row: %q", got)
+	}
+}
+
+func TestTheEmptyNoticeShowsWhenNothingIsSelectedAndNoRowsExist(t *testing.T) {
+	model, _ := navigatorModel("")
+	model = snapshot(model, map[string]string{})
+	if view := model.View(); !strings.Contains(view, "No agents are registered") {
+		t.Errorf("%q", view)
+	}
+}
+
+func TestTheGoneMarkerSurvivesNarrowWidths(t *testing.T) {
+	for _, width := range []int{40, 30, 24, 20} {
+		model, _ := navigatorModel("")
+		model, _ = send(model, tea.WindowSizeMsg{Width: width, Height: 20})
+		model = snapshot(model, map[string]string{"a1": "x"})
+		model, _ = send(model, key("j"))
+		model = snapshot(model, map[string]string{})
+		if view := model.View(); !strings.Contains(view, "gone") {
+			t.Errorf("width %d: %q", width, view)
+		}
+	}
+}
