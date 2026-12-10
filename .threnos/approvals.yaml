@@ -88,11 +88,17 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:bf62878c1134c9b28a10c7fa4603b7427a219878c9b5b776cdfae9774d426b0d
+  hash: sha256:4fe607bcc29799e5203698391f9a476217137aba0ed7916aeb1fce5e49170514
   approver:
-    kind: person
-    name: dnawara
+    kind: agent
+    harness: claude-code
+    session: subagent-adversarial-2026-12-10
+  author:
+    kind: agent
+    harness: claude-code
+    session: main-davelight-mbp
   date: 2026-12-10
+  note: CLICOLOR_FORCE=1 in withoutNoColor so reverse video draws under CI=true
 - gate: architecture
   unit: architecture.yaml
   hash: sha256:5e328fb9f4dac6d5e1ed5cd002a018b1240949057072c29f5903f0aa3f9989ce

@@ -284,7 +284,7 @@ func withoutNoColor(env []string) []string {
 			out = append(out, pair)
 		}
 	}
-	return append(out, "TERM=xterm-256color")
+	return append(out, "TERM=xterm-256color", "CLICOLOR_FORCE=1")
 }
 
 func (n *navigatorWorld) startNavigatorWith(env []string, args ...string) *navigator {
