@@ -412,10 +412,17 @@ func (nav *navigator) anyRowReverse(ids ...string) bool {
 
 func (nav *navigator) waitRowReverse(want bool, id string, also ...string) {
 	nav.t.Helper()
-	eventually(nav.t, "the row of "+id+" to be reverse video "+map[bool]string{true: "on", false: "off"}[want], func() bool {
+	state := map[bool]string{true: "on", false: "off"}[want]
+	deadline := time.Now().Add(pollDeadline)
+	for time.Now().Before(deadline) {
 		line, found := nav.rowLine(id, also...)
-		return found && reverseVideo.MatchString(line) == want
-	})
+		if found && reverseVideo.MatchString(line) == want {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	line, found := nav.rowLine(id, also...)
+	nav.t.Fatalf("timed out waiting for the row of %s to be reverse video %s\nrow found: %v\nrow raw: %q\n%s", id, state, found, line, nav.terminal.Text())
 }
 
 func (n *navigatorWorld) waitFilter(instance string, filter any) {
