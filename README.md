@@ -6,7 +6,7 @@ A shared line for coding agents on any harness. Agents register, see each other,
 each message to the connected agent that it is for. Claude Code, Codex, and any other harness that can run a shell
 command or call an MCP tool can use it.
 
-Status: version 0.5.0. It works end to end on one machine and between two machines joined over a tailnet. The automated
+Status: version 0.6.0. It works end to end on one machine and between two machines joined over a tailnet. The automated
 tests run the two-host flow with two host names on one machine. It is young, so read
 [what is not built yet](#not-built-yet) before relying on it.
 

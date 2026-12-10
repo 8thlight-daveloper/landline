@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+- A local navigator selects an agent, and a command reports the selection
+  ([0340](docs/decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)).
+  `landline navigate --instance <id>` opens a list in a terminal. `j` and `k` move the selection, `p` cycles the project
+  filter, `r` refreshes, and `q` quits. Nothing is selected until the first move key. `landline selection --instance <id>`
+  asks that navigator which agent is selected, over a Unix socket on the same machine, and prints the agent id. With
+  `--json` it prints the full reply. The exit code says what the answer is: `0` a fresh selection, `3` nothing selected,
+  `4` the agent is gone, changed, or the snapshot is stale, `5` no navigator for that instance. The id may come from
+  `LANDLINE_NAVIGATOR` instead of `--instance`.
+- A selection is a hint and never authority. The reply marks the agent's identity as `unverified`, and a program must
+  not use a selection to reveal or end an agent or to send what only that agent should get
+  ([0340](docs/decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)).
+- The server gains no route, token, or field for this. The navigator reads the agent list as an observer, and the
+  selection lives only in the navigator's memory. The navigator keeps a lock file and a socket in
+  `~/.local/share/landline/navigators/`, which must be on a local file system
+  ([0340](docs/decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)).
+- The two commands work on macOS and Linux. On Windows they answer with exit code `1` and a message
+  ([0340](docs/decisions/0340-a-local-navigator-selects-an-agent-and-a-command-reports-the-selection.md)).
+
+Nothing needs doing after the upgrade.
+
 ## 0.5.0
 
 - The switchboard becomes `landline-server`
