@@ -88,15 +88,10 @@ approvals:
   note: Re-approval after a go vet fix to one test table, same cases
 - gate: acceptance
   unit: acceptance
-  hash: sha256:e5d074439f822d5f9af5ed0999f33d28813dd4ae505b3989360713e10372ca7f
+  hash: sha256:bf62878c1134c9b28a10c7fa4603b7427a219878c9b5b776cdfae9774d426b0d
   approver:
-    kind: agent
-    harness: claude-code
-    session: d52b2d76
-  author:
-    kind: agent
-    harness: claude-code
-    session: 1e08
+    kind: person
+    name: dnawara
   date: 2026-12-10
 - gate: architecture
   unit: architecture.yaml
