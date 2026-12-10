@@ -218,6 +218,7 @@ func TestAServerThatGetsSIGHUPWithAnUnreadableConfigOrNoSecretKeepsTheOldSecretA
 			c.mustLandline("server", "up")
 			old := c.savedSecret()
 			pid := c.lockedPid()
+			waitForServerOut(t, c.dataFile("server.out"), "listening on")
 			before := c.serverOut()
 			spoil(c)
 			if err := syscall.Kill(pid, syscall.SIGHUP); err != nil {

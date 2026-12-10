@@ -210,10 +210,7 @@ func TestServerUpWithNoFlagsListensOnTheSavedHostAndPort(t *testing.T) {
 	if err != nil || !strings.Contains(out, "the server is running") || !strings.Contains(out, "http://"+net.JoinHostPort(host, port)) {
 		t.Fatalf("up: %v %s", err, out)
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
-	if !strings.Contains(string(hubOut), "listening on "+net.JoinHostPort(host, port)) {
-		t.Fatalf("server.out: %s", hubOut)
-	}
+	waitForServerOut(t, filepath.Join(home, ".local", "share", "landline", "server.out"), "listening on "+net.JoinHostPort(host, port))
 	listensAt(t, host, port)
 }
 
@@ -324,9 +321,9 @@ func TestTheServerShowsTheHostAsGivenTheAddressItBoundAndEveryOtherAddressTheNam
 	if values, _ := readTomlValues(t, configTomlOf(home)); values["host"] != "localhost" || values["port"] != port {
 		t.Errorf("config.toml holds %v, want the host as given", redacted(values))
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
+	hubOut := waitForServerOut(t, filepath.Join(home, ".local", "share", "landline", "server.out"), "listening on")
 	var line string
-	for _, each := range strings.Split(string(hubOut), "\n") {
+	for _, each := range strings.Split(hubOut, "\n") {
 		if strings.Contains(each, "listening on") {
 			line = each
 		}
@@ -359,10 +356,7 @@ func TestTheHostFlagIsTheAgentLabelAndNeverTheSavedHost(t *testing.T) {
 	if values, _ := readTomlValues(t, configTomlOf(home)); values["host"] != host || values["port"] != port {
 		t.Errorf("config.toml holds %v, want host %s and port %s", redacted(values), host, port)
 	}
-	hubOut, _ := os.ReadFile(filepath.Join(home, ".local", "share", "landline", "server.out"))
-	if !strings.Contains(string(hubOut), `host "label-machine"`) {
-		t.Errorf("--host no longer labels the server:\n%s", hubOut)
-	}
+	waitForServerOut(t, filepath.Join(home, ".local", "share", "landline", "server.out"), `host "label-machine"`)
 }
 
 func TestServerJoinSavesTheHostThePortAndTheSecretWithNoSchemeWhateverFormTheAddressTakes(t *testing.T) {

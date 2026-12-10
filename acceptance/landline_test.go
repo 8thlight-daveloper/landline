@@ -227,6 +227,21 @@ func eventually(t *testing.T, what string, condition func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+func waitForServerOut(t *testing.T, path, want string) string {
+	t.Helper()
+	deadline := time.Now().Add(pollDeadline)
+	for {
+		raw, _ := os.ReadFile(path)
+		if strings.Contains(string(raw), want) {
+			return string(raw)
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatalf("server.out never held %q:\n%s", want, raw)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func (w *world) hubPrinted(what, want string) string {
 	w.t.Helper()
 	deadline := time.Now().Add(pollDeadline)
@@ -2218,9 +2233,7 @@ func TestServerUpRunsTheHubInTheBackgroundAndEveryCommandFindsItFromTheSavedConf
 		t.Fatalf("the process did not register through the saved config: %s", agents)
 	}
 	data := filepath.Join(home, ".local", "share", "landline")
-	if hubOut, _ := os.ReadFile(filepath.Join(data, "server.out")); !strings.Contains(string(hubOut), "listening on "+addr) {
-		t.Fatalf("server.out: %s", hubOut)
-	}
+	waitForServerOut(t, filepath.Join(data, "server.out"), "listening on "+addr)
 	if info, _ := os.Stat(filepath.Join(data, "server.out")); info == nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("server.out mode %v", info)
 	}
