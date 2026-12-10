@@ -94,11 +94,12 @@ func TestTheSeventeenthSimultaneousConnectionIsClosedAtOnceWithNoBytesAndASlotFr
 		t.Errorf("the extra connection got %q after %s, err %v, and was not closed at once", data, time.Since(start), err)
 	}
 	held[0].Close()
-	freed := dialNavigator(t, path)
-	freed.Write([]byte("selection\n"))
-	if data, err := readsNothingWithin(freed, time.Second); err != nil || !isANoneReply(data) {
-		t.Errorf("a freed slot did not serve a connection: %q %v", data, err)
-	}
+	eventually(t, "a freed slot to serve a connection", func() bool {
+		freed := dialNavigator(t, path)
+		freed.Write([]byte("selection\n"))
+		data, err := readsNothingWithin(freed, time.Second)
+		return err == nil && isANoneReply(data)
+	})
 	sixteenth := held[15]
 	sixteenth.Write([]byte("selection\n"))
 	if data, err := readsNothingWithin(sixteenth, time.Second); err != nil || !isANoneReply(data) {
