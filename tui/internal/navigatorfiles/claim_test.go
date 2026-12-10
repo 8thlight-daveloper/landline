@@ -180,15 +180,20 @@ func TestAStaleSocketOwnedByTheCurrentUserIsReplacedUnderTheLock(t *testing.T) {
 	listener, _ := net.ListenUnix("unix", &net.UnixAddr{Name: paths.Socket, Net: "unix"})
 	listener.SetUnlinkOnClose(false)
 	listener.Close()
-	stale, _ := os.Lstat(paths.Socket)
+	if conn, err := net.Dial("unix", paths.Socket); err == nil {
+		conn.Close()
+		t.Fatal("the socket accepted a connection before Take")
+	}
 	claim, err := Take(home, paths, me())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer claim.Release()
-	if fresh, _ := os.Lstat(paths.Socket); os.SameFile(stale, fresh) {
-		t.Error("the stale socket stayed")
+	conn, err := net.Dial("unix", paths.Socket)
+	if err != nil {
+		t.Fatalf("the stale socket stayed: %v", err)
 	}
+	conn.Close()
 }
 
 func TestReleaseRemovesOnlyItsOwnSocketKeepsTheLockFileAndFreesTheLock(t *testing.T) {
